@@ -2,14 +2,14 @@
 
 ## 1. Status and scope
 
-This document specifies the target functionality; implementation progress and verification evidence are recorded in [the work plan](task_plan.md). Repository constraints remain authoritative: [root guidance](../AGENTS.md) and [architect guidance](../.roo/rules-architect/AGENTS.md).
+This document specifies the target functionality; implementation progress and verification evidence are recorded in [the work plan](../../plans/task_plan.md). Repository constraints remain authoritative: [root guidance](../../AGENTS.md) and [architect guidance](../../.roo/rules-architect/AGENTS.md).
 
 Confirmed decisions:
 - Windows x64 first, .NET 10 Windows GUI application, Eto UI abstraction, no direct Windows Forms application APIs.
-- The application executable is named [gfwdog.exe](../gfwdog.exe).
+- The application executable is named [gfwdog.exe](../../gfwdog.exe).
 - Preserve a concurrency-safe per-file dictionary, a FIFO command queue, and one background conversion worker.
 - Use a fixed two-second debounce interval and per-file revisions in addition to filesystem modification timestamps.
-- Read [settings.json](../settings.json) beside the executable, not from the watched directory.
+- Read [settings.json](../../settings.json) beside the executable, not from the watched directory.
 - Run converters with the executable directory as their working directory.
 - Support executable programs and Windows command/batch scripts, wait for completion, and obtain their exit codes. Literal Windows START is not required.
 
@@ -50,7 +50,7 @@ Extension keys have no leading dot. Reject empty keys, whitespace, path separato
 
 The example defines puml using java with argument template `plantuml.jar %f -tsvg`, and drawio using an absolute executable path with argument template `%f -export %d%n.svg`. Executable paths containing spaces remain plain JSON strings without embedded command-line quote characters; JSON backslashes must be escaped normally.
 
-Valid example contents for [settings.json](../settings.json):
+Valid example contents for [settings.json](../../settings.json):
 
 ```json
 {
@@ -165,7 +165,7 @@ Drain redirected standard output and standard error concurrently and asynchronou
 
 Waiting covers the launched program or script's foreground command. A converter that detaches work must itself wait for its child and propagate its final exit code; otherwise successful process exit does not prove conversion completion. No conversion timeout is imposed in v1, so a hung converter blocks subsequent conversions until application shutdown.
 
-Every visible log line receives the local-time prefix `[HH:mm:ss] `. Background producers dispatch through the Eto application asynchronous UI invocation mechanism required by [the UI guidance](../AGENTS.md:18). Retain at most 1,000 entries, evict oldest first, and scroll to the newest entry. Long or multiline diagnostic text must not bypass this entry limit. Preserve selectable/copyable read-only text, monospace presentation, and responsive resizing.
+Every visible log line receives the local-time prefix `[HH:mm:ss] `. Background producers dispatch through the Eto application asynchronous UI invocation mechanism required by [the UI guidance](application-design.md#ui-and-logging). Retain at most 1,000 entries, evict oldest first, and scroll to the newest entry. Long or multiline diagnostic text must not bypass this entry limit. Preserve selectable/copyable read-only text, monospace presentation, and responsive resizing.
 
 ## 9. Shutdown and failure boundaries
 
@@ -182,7 +182,7 @@ Converters must not generate or modify mapped inputs indefinitely. Arbitrary ext
 Keep configuration validation, path/macro handling, file-state coordination, queue processing, process execution, and UI logging behind independent responsibilities. Business logic must not depend on Windows controls. Isolate Windows command-interpreter launching, lock-error classification, and process-tree termination behind platform adapters. Use injectable clocks, filesystem probes, process runners, and log sinks for deterministic tests.
 
 Implement in this order:
-1. Establish the Windows GUI project and test project, respecting repository UI/platform constraints, producing [gfwdog.exe](../gfwdog.exe), and deploying [settings.json](../settings.json) beside it; record verified build/run/test commands only after project configuration exists.
+1. Establish the Windows GUI project and test project, respecting repository UI/platform constraints, producing [gfwdog.exe](../../gfwdog.exe), and deploying [settings.json](../../settings.json) beside it; record verified build/run/test commands only after project configuration exists.
 2. Implement strict configuration validation, path resolution, argument tokenization, and macro expansion with focused tests.
 3. Implement immutable file state, coordinated publication, FIFO queue, unique revisions, monotonic timing, and deterministic worker tests.
 4. Implement exclusive-read probing, conditional retry publication, deletion handling, and safe state cleanup.

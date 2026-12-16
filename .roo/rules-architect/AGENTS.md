@@ -1,10 +1,9 @@
-# Architect Mode Constraints
+# Architect Mode Guidance
 
-These are approved product requirements, not existing architecture discovered in code.
-
-- Deliver Windows x64 first on `net10.0-windows`; use Eto.Forms/Eto.Drawing abstraction and keep application logic independent of the platform backend to enable future GTK and Cocoa implementations.
-- Do not use direct `System.Windows.Forms` APIs in application code. The Windows-specific Eto backend package is compatible with this constraint.
-- Separate recursive file watching/conversion concerns from UI presentation. The specification does not select converter formats, configuration strategy, or event deduplication/failure policy; resolve those explicitly before designing them as fixed behavior.
-- Treat logging as a bounded UI projection: background producers dispatch through `Application.Instance.AsyncInvoke`; timestamp lines; cap retained output at 1,000 entries.
-- UI targets: resizable 980x450 form centered on the primary screen's working area when shown; path-derived title retaining trailing characters if truncated; padded two-row layout with expanding read-only log and fixed lower-right Close control.
-- Keep acceptance requirements measurable: warning-free target build, GUI-only launch, responsive real-time logs, selectable/copyable text, proportional resize, and correct Close behavior.
+- Treat approved requirements in [`application-design.md`](../../docs/internal/application-design.md) as target constraints, not as architecture discovered in code.
+- Design against the internal design requirements in [`application-design.md`](../../docs/internal/application-design.md) and the functional contract in [`watch-conversion-spec.md`](../../docs/internal/watch-conversion-spec.md).
+- Keep proposed designs separated into explicit responsibilities and record platform boundaries before implementation.
+- Do not resolve unspecified converter formats, configuration behavior, or failure policy by assumption; reference the relevant contract or mark the decision as open.
+- Make acceptance requirements measurable and traceable to the internal contract and the user documentation.
+- Check architectural claims against existing source and recorded verification evidence; distinguish target requirements from implemented behavior.
+- Preserve repository policies from [`AGENTS.md`](../../AGENTS.md), including factual reporting and separation of user documentation from internal design specifications.

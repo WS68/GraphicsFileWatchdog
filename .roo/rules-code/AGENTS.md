@@ -1,11 +1,7 @@
 # Code Mode Guidance
 
-All requirements here are specification-derived and remain unimplemented; no source or code conventions exist yet.
-
-- Implement the UI using Eto.Forms and Eto.Drawing only; do not call `System.Windows.Forms` directly, despite the requested Windows Forms-backed Eto platform package.
-- Keep platform-independent UI/business logic separate from the Windows backend so GTK and Cocoa backends can be added later.
-- Marshal every background log update through `Application.Instance.AsyncInvoke`; do not mutate UI controls from watcher/worker threads.
-- Centralize log formatting and enforce the `[HH:mm:ss]` prefix and 1,000-line rolling limit; keep the displayed text and retained line count consistent when trimming.
-- Preserve the specified expanding log / fixed bottom control layout, no-wrap scrolling, monospace 10pt text, and append auto-scroll behavior.
-- Conversion details beyond real-time conversion of changed files to a graphic format are unspecified; avoid hard-coding an assumed format or converter policy.
-- No build/test/lint commands or formatting/import conventions are established. Derive these from project files after scaffolding rather than documenting guesses.
+- Read [`AGENTS.md`](../../AGENTS.md) before working. Internal design requirements are in [`docs/internal/application-design.md`](../../docs/internal/application-design.md), and the functional contract is in [`docs/internal/watch-conversion-spec.md`](../../docs/internal/watch-conversion-spec.md).
+- Implement and review code against those documents; do not reintroduce design specifications into agent guidance.
+- Derive build, test, formatting, and import conventions from repository project files and established code. Do not invent commands or conventions that project configuration does not establish.
+- Keep user-facing documentation separate from internal design specifications and update references when moving files.
+- Report only checks actually run and results actually observed; preserve historical failures and conditions.

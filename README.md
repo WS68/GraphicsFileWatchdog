@@ -6,7 +6,11 @@ GraphicsFileWatchdog watches a selected directory tree and runs user-configured 
 
 - [Configuration and argument templates](docs/configuration-and-arguments.md) — `settings.json`, supported macros, EXE/CMD/BAT examples, and v1 argument limits.
 - [Operation and guarantee boundaries](docs/operation-and-guarantees.md) — start-up, discovery, recovery, conversion order, diagnostics, failure boundaries, shutdown, and current limitations.
-- [Watch and conversion specification](plans/watch-conversion-spec.md) — target contract for the watch and conversion behavior, including its v1 limitations.
+
+## Internal documentation
+
+- [Application design requirements](docs/internal/application-design.md) — target platform, UI, logging, shutdown, and acceptance requirements.
+- [Watch and conversion specification](docs/internal/watch-conversion-spec.md) — target contract for the watch and conversion behavior, including its v1 limitations.
 - [Implementation plan and verification history](plans/task_plan.md) — task status and recorded evidence; this is the source of truth for progress and checks.
 
 ## Requirements

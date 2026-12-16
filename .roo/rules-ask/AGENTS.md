@@ -1,7 +1,7 @@
-# Ask Mode Context
+# Ask Mode Guidance
 
-- The workspace was empty when inspected. The user's technical specification describes intended behavior, not code that currently exists.
-- Intended stack is .NET 10 Windows x64 with Eto.Forms and Eto.Platform.Windows 2.9.0+; the Windows backend is a v1 choice, while UI/business logic should remain portable to future GTK and Cocoa backends.
-- The product goal is recursive directory monitoring and real-time conversion to a graphic format. The specification does not identify source/target formats, converter selection, settings persistence, or failure/retry behavior; describe these as open requirements rather than inventing answers.
-- Build, lint, test, single-test, and run commands are not available because no project or test configuration exists.
-- The requested log contract is `[HH:mm:ss] <message>`, UI-thread dispatch via `Application.Instance.AsyncInvoke`, and a rolling maximum of 1,000 lines. These are targets, not verified behavior.
+- Read [`AGENTS.md`](../../AGENTS.md) before answering. Internal design requirements are in [`docs/internal/application-design.md`](../../docs/internal/application-design.md), and the functional contract is in [`docs/internal/watch-conversion-spec.md`](../../docs/internal/watch-conversion-spec.md).
+- Distinguish target requirements, implemented behavior, and recorded verification evidence. Do not present an internal requirement as implemented without evidence.
+- Do not resolve unspecified behavior by assumption; identify open requirements and refer to the relevant contract.
+- Derive build, test, lint, and run commands from repository configuration and recorded evidence rather than inventing commands.
+- Keep explanations consistent with user-facing documentation and factual reporting policies in [`AGENTS.md`](../../AGENTS.md).
