@@ -12,7 +12,7 @@ This file provides guidance to agents when working with code in this repository.
 - Portability goal: keep UI and business logic independent of Windows-specific controls to permit future GTK/Linux and Cocoa/macOS backends; Windows is the v1 target.
 
 ## Confirmed UI and behavior requirements
-- Main window: title shows the watched root path, retaining its trailing characters when truncated; resizable client area 700x450 centered on screen when shown.
+- Main window: title shows the watched root path, retaining its trailing characters when truncated; resizable client area 980x450 (700x450 widened by 40%) centered on the primary screen's working area when shown; application version 1.0.1 is declared as `<Version>` in the application project.
 - Use a two-row `TableLayout`: 10px outer padding, 8px spacing; expanding read-only multiline log area above and a fixed-height bottom row with Close aligned right.
 - Log area: monospace 10pt, no wrapping, horizontal and vertical scrolling, automatically scroll to newest entry. Each line uses `[HH:mm:ss] <message>`.
 - Background log writes must dispatch through `Application.Instance.AsyncInvoke`; retain at most 1,000 lines and discard oldest entries beyond the limit.

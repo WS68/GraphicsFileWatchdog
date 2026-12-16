@@ -64,6 +64,8 @@ internal static class Program
 internal sealed class MainWindow : Form
 {
     private const int MaximumTitleLength = 96;
+    internal const int DefaultClientWidth = 980;
+    internal const int DefaultClientHeight = 450;
     private readonly TextArea _logArea;
     private readonly Label _errorIndicator;
     private readonly TimestampedLog _log;
@@ -87,7 +89,7 @@ internal sealed class MainWindow : Form
         ArgumentNullException.ThrowIfNull(quit);
         _dispatchOnUi = dispatchOnUi;
         Title = MakeWindowTitle(launch?.WatchedRoot);
-        ClientSize = new Size(700, 450);
+        ClientSize = new Size(DefaultClientWidth, DefaultClientHeight);
         Resizable = true;
         Shown += (_, _) => CenterOnScreen();
         _logArea = new TextArea

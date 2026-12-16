@@ -678,7 +678,8 @@ public sealed class MainWindowTests
                         Assert.Equal(96, window.Title.Length);
                         Assert.StartsWith("…", window.Title, StringComparison.Ordinal);
                         Assert.EndsWith("\\important-tail", window.Title, StringComparison.Ordinal);
-                        Assert.Equal(new Size(700, 450), window.ClientSize);
+                        Assert.Equal(new Size(MainWindow.DefaultClientWidth, MainWindow.DefaultClientHeight),
+                            window.ClientSize);
                         Assert.True(window.Resizable);
                         var screen = Screen.PrimaryScreen;
                         if (screen is not null)
@@ -716,7 +717,8 @@ public sealed class MainWindowTests
                         var initialLogHeight = window.LogArea.Height;
                         var initialLogWidth = window.LogArea.Width;
                         var initialBottomHeight = bottom.Height;
-                        window.ClientSize = new Size(900, 600);
+                        window.ClientSize = new Size(MainWindow.DefaultClientWidth + 200,
+                            MainWindow.DefaultClientHeight + 150);
                         await Task.Delay(100);
                         Assert.True(window.LogArea.Height > initialLogHeight,
                             "Resize did not expand the log area vertically.");

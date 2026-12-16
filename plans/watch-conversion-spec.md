@@ -219,7 +219,7 @@ Implement in this order:
 | Failure isolation | Missing converter, access denial, removed input, and nonzero exit do not stop later valid conversions. |
 | Recovery | Simulated watcher overflow triggers a logged recovery scan and catches files created during the gap; repeated scan requests coalesce; inaccessible subtrees are not treated as deletions. |
 | Shutdown | Closing during eligibility delay, locked-file retry, scan, or a long-running converter cancels pending work, attempts active-tree termination, and does not freeze or access disposed UI controls. |
-| UI and deployment | Warning-free Windows x64 target build; GUI-only launch; centered resizable 700 by 450 window; path-derived trailing-preserving title; required spacing, right-aligned Close, selectable scrolling log, and no more than 1,000 retained entries. |
+| UI and deployment | Warning-free Windows x64 target build; GUI-only launch; centered resizable 980 by 450 window; path-derived trailing-preserving title; required spacing, right-aligned Close, selectable scrolling log, and no more than 1,000 retained entries. |
 
 Real filesystem/command-interpreter integration tests complement fake-clock worker tests; operating-system watcher delivery is not precise enough to prove the debounce algorithm using wall-clock sleeps alone.
 
