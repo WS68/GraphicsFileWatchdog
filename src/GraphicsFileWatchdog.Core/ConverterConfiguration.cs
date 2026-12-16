@@ -47,7 +47,30 @@ public sealed class ConverterConfiguration
     public static ConverterConfiguration Load(string applicationDirectory) =>
         LoadFile(Path.Combine(applicationDirectory, "settings.json"));
 
+    public static ConverterConfiguration Load(string applicationDirectory, string watchedRoot)
+    {
+        var localPath = Path.Combine(watchedRoot, ".gfwdog.json");
+        if (!File.Exists(localPath) && !Directory.Exists(localPath)) return Load(applicationDirectory);
+
+        var local = LoadLayer(localPath, allowEmpty: true, allowIgnoreGlobals: true);
+        if (local.IgnoreGlobals) return new ConverterConfiguration(local.Converters);
+
+        var global = LoadLayer(Path.Combine(applicationDirectory, "settings.json"), allowEmpty: false, allowIgnoreGlobals: false);
+        var merged = new Dictionary<string, ConverterDefinition>(global.Converters, StringComparer.OrdinalIgnoreCase);
+        foreach (var extension in local.Converters)
+            merged[extension.Key] = extension.Value;
+        foreach (var extension in local.DisabledExtensions)
+            merged.Remove(extension);
+        return new ConverterConfiguration(merged);
+    }
+
     public static ConverterConfiguration LoadFile(string configurationPath)
+    {
+        var layer = LoadLayer(configurationPath, allowEmpty: false, allowIgnoreGlobals: false);
+        return new ConverterConfiguration(layer.Converters);
+    }
+
+    private static ConfigurationLayer LoadLayer(string configurationPath, bool allowEmpty, bool allowIgnoreGlobals)
     {
         var fullPath = Path.GetFullPath(configurationPath);
         try
@@ -59,7 +82,7 @@ public sealed class ConverterConfiguration
                 AllowTrailingCommas = false,
                 CommentHandling = JsonCommentHandling.Disallow
             });
-            return Parse(document.RootElement);
+            return Parse(document.RootElement, allowEmpty, allowIgnoreGlobals);
         }
         catch (ConfigurationLoadException exception)
         {
@@ -75,28 +98,49 @@ public sealed class ConverterConfiguration
         }
     }
 
-    private static ConverterConfiguration Parse(JsonElement root)
+    private static ConfigurationLayer Parse(JsonElement root, bool allowEmpty, bool allowIgnoreGlobals)
     {
         RequireKind(root, JsonValueKind.Object, "root must be an object");
-        EnsureProperties(root, "extensions");
+        EnsureProperties(root, allowIgnoreGlobals ? ["extensions", "ignoreGlobals"] : ["extensions"]);
+        var ignoreGlobals = false;
+        if (root.TryGetProperty("ignoreGlobals", out var ignoreProperty))
+        {
+            if (!allowIgnoreGlobals)
+                throw Invalid("unknown property 'ignoreGlobals'");
+            if (ignoreProperty.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+                throw Invalid("'ignoreGlobals' must be a boolean");
+            ignoreGlobals = ignoreProperty.GetBoolean();
+        }
         if (!root.TryGetProperty("extensions", out var extensions))
             throw Invalid("required property 'extensions' is missing");
         RequireKind(extensions, JsonValueKind.Object, "'extensions' must be an object");
 
         var converters = new Dictionary<string, ConverterDefinition>(StringComparer.OrdinalIgnoreCase);
+        var disabled = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var seenExtensions = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var extension in extensions.EnumerateObject())
         {
             var key = extension.Name;
             if (string.IsNullOrEmpty(key) || key.Contains('.') || key.Any(char.IsWhiteSpace) || key.IndexOfAny(['/', '\\', '*', '?']) >= 0)
                 throw Invalid($"invalid extension key '{key}'");
+            if (!seenExtensions.Add(key))
+                throw Invalid($"duplicate extension key '{key}' (extension matching is case-insensitive)");
+            if (extension.Value.ValueKind == JsonValueKind.Null && allowIgnoreGlobals)
+            {
+                disabled.Add(key);
+                continue;
+            }
             if (!converters.TryAdd(key, ParseConverter(extension.Value, key)))
                 throw Invalid($"duplicate extension key '{key}' (extension matching is case-insensitive)");
         }
 
-        if (converters.Count == 0)
+        if (!allowEmpty && converters.Count == 0)
             throw Invalid("'extensions' must contain at least one converter");
-        return new ConverterConfiguration(converters);
+        return new ConfigurationLayer(converters, disabled, ignoreGlobals);
     }
+
+    private sealed record ConfigurationLayer(Dictionary<string, ConverterDefinition> Converters,
+        HashSet<string> DisabledExtensions, bool IgnoreGlobals);
 
     private static ConverterDefinition ParseConverter(JsonElement element, string extension)
     {

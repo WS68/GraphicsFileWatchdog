@@ -9,14 +9,14 @@ internal sealed record StartupPreparation(bool IsValid, LaunchContext? Launch,
 internal static class StartupComposition
 {
     internal static StartupPreparation Prepare(string[] arguments, string launchDirectory,
-        string applicationDirectory, Func<string, ConverterConfiguration> loadConfiguration)
+        string applicationDirectory, Func<string, string, ConverterConfiguration> loadConfiguration)
     {
         ArgumentNullException.ThrowIfNull(loadConfiguration);
         if (!LaunchContext.TryCreate(arguments, launchDirectory, applicationDirectory, out var launch, out var diagnostic))
             return new(false, null, null, diagnostic);
         try
         {
-            return new(true, launch, loadConfiguration(applicationDirectory), null);
+            return new(true, launch, loadConfiguration(applicationDirectory, launch!.WatchedRoot), null);
         }
         catch (ConfigurationLoadException exception)
         {

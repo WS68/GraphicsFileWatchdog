@@ -26,6 +26,50 @@ public sealed class ConverterConfigurationTests : IDisposable
     }
 
     [Fact]
+    public void Local_configuration_replaces_global_and_null_disables_global_extensions_case_insensitively()
+    {
+        Write("{\"extensions\":{\"puml\":{\"exe\":\"global\",\"args\":\"%f\"},\"drawio\":{\"exe\":\"draw\",\"args\":\"\"}}}");
+        File.WriteAllText(Path.Combine(_directory, ".gfwdog.json"),
+            "{\"extensions\":{\"PUML\":{\"exe\":\"local\",\"args\":\"%n\"},\"drawio\":null}}");
+
+        var configuration = ConverterConfiguration.Load(_directory, _directory);
+
+        Assert.Equal("local", configuration.Converters["puml"].Executable);
+        Assert.False(configuration.TryGetConverterForFile("drawing.drawio", out _));
+    }
+
+    [Fact]
+    public void Ignore_globals_allows_missing_global_file_and_empty_local_configuration()
+    {
+        File.WriteAllText(Path.Combine(_directory, ".gfwdog.json"), "{\"ignoreGlobals\":true,\"extensions\":{}}");
+
+        var configuration = ConverterConfiguration.Load(_directory, _directory);
+
+        Assert.Empty(configuration.Converters);
+    }
+
+    [Theory]
+    [InlineData("{\"extensions\":{}}")]
+    [InlineData("{\"ignoreGlobals\":false,\"extensions\":{}}")]
+    public void Empty_local_configuration_without_ignore_requires_global_configuration(string local)
+    {
+        File.WriteAllText(Path.Combine(_directory, ".gfwdog.json"), local);
+
+        Assert.Throws<ConfigurationLoadException>(() => ConverterConfiguration.Load(_directory, _directory));
+    }
+
+    [Fact]
+    public void Local_ignore_globals_must_be_boolean()
+    {
+        File.WriteAllText(Path.Combine(_directory, ".gfwdog.json"), "{\"ignoreGlobals\":1,\"extensions\":{}}");
+
+        var exception = Assert.Throws<ConfigurationLoadException>(() => ConverterConfiguration.Load(_directory, _directory));
+
+        Assert.Equal(Path.GetFullPath(Path.Combine(_directory, ".gfwdog.json")), exception.ConfigurationPath);
+        Assert.Contains("ignoreGlobals", exception.Reason, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Accepts_empty_argument_template()
     {
         Write("""{"extensions":{"x":{"exe":"tool","args":""}}}""");
