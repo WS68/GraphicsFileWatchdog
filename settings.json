@@ -1,0 +1,12 @@
+{
+  "extensions": {
+    "puml": {
+      "exe": "puml_c.cmd",
+      "args": "%f"
+    },
+    "drawio": {
+      "exe": "drawio_c.cmd",
+      "args": "%f"
+    }
+  }
+}
