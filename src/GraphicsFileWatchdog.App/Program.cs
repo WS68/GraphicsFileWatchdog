@@ -12,7 +12,7 @@ internal static class Program
         var launchDirectory = Environment.CurrentDirectory;
         var applicationDirectory = AppContext.BaseDirectory;
         var preparation = StartupComposition.Prepare(args, launchDirectory, applicationDirectory,
-            ConverterConfiguration.Load);
+            (application, watched) => ConverterConfiguration.Load(application, watched));
         var validLaunch = preparation.IsValid;
         var launch = preparation.Launch;
         var configuration = preparation.Configuration;

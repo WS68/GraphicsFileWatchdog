@@ -2,7 +2,7 @@
 
 This guide describes the implemented behavior and the remaining v1 boundaries, not every detail of the [specification](internal/watch-conversion-spec.md). Watcher errors, including buffer overflow, trigger recovery: the old subscription is released and a new one is enabled before a full recovery scan is requested. If re-establishing the root subscription fails, the application enters a terminal **monitoring-failed** state with a GUI diagnostic and makes no automatic further attempts; that failure does not close the application or clear the queue.
 
-For `settings.json`, converter arguments, macros, and examples, see [Configuration and argument templates](configuration-and-arguments.md).
+For global `settings.json`, optional watched-root `.gfwdog.json`, converter arguments, macros, and examples, see [Configuration and argument templates](configuration-and-arguments.md).
 
 ## Start the application
 
@@ -12,7 +12,7 @@ Run `gfwdog.exe` with zero or one positional directory argument:
 - With one argument, that directory is resolved against the captured launch directory. Quote it according to normal Windows command-line rules if its path contains spaces.
 - Additional arguments, an invalid or inaccessible root, or startup configuration errors are reported in the application window; monitoring does not start after a root/configuration startup failure.
 
-The launch directory, application directory (the directory containing `gfwdog.exe`), and watched root are independent. `settings.json` is read once from the application directory, and the converter's working directory is also the application directory. Changing the process working directory is not part of path resolution. Configuration edits require an application restart.
+The launch directory, application directory (the directory containing `gfwdog.exe`), and watched root are independent. Global `settings.json` is read from the application directory; optional `.gfwdog.json` is read only from the watched root. Both are read once at startup, and configuration edits require restart. The converter's working directory and base for explicit relative executable paths remain the application directory. Changing the process working directory is not part of path resolution.
 
 ## What is monitored
 

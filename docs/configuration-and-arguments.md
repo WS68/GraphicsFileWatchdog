@@ -2,7 +2,7 @@
 
 ## Configuration file
 
-Put `settings.json` beside `gfwdog.exe`. The application reads it once at startup; edits require a restart. Missing, unreadable, or invalid configuration prevents monitoring. The file must be strict UTF-8 JSON (without a BOM): property names are double-quoted, comments and trailing commas are invalid, and duplicate or unknown properties are rejected. JSON escaping is distinct from argument-template quoting: for example, write `\\` in JSON to represent one backslash in a Windows path.
+Put `settings.json` beside `gfwdog.exe`. Optionally, put `.gfwdog.json` in the watched root. At startup the application reads the local file first, then merges it with the global file unless local `ignoreGlobals` is `true`. Edits require a restart. A missing required, unreadable, or invalid configuration prevents monitoring. Both files use strict UTF-8 JSON without a BOM: property names are double-quoted, comments and trailing commas are invalid, and duplicate or unknown properties are rejected. JSON escaping is distinct from argument-template quoting: for example, write `\\` in JSON to represent one backslash in a Windows path.
 
 Minimal example:
 
@@ -21,7 +21,31 @@ Minimal example:
 }
 ```
 
-`extensions` must be a nonempty object. Each key is an input extension without a leading dot; keys cannot be empty, contain whitespace, path separators, wildcard characters, or dots. Matching is case-insensitive on Windows and uses the final filename extension. Files without a mapped extension are ignored. Each definition requires a nonempty `exe` and an `args` string; an empty `args` value is valid.
+`extensions` is an object. In global settings it must contain at least one converter; in local settings it may be empty. Each key is an input extension without a leading dot; keys cannot be empty, contain whitespace, path separators, wildcard characters, or dots. Matching is case-insensitive and uses the final filename extension. Files without a mapped extension are ignored. Each converter definition requires a nonempty `exe` and an `args` string; an empty `args` value is valid.
+
+The local file accepts optional boolean `ignoreGlobals` and supports full per-extension replacement and disabling. A local converter replaces the global converter for that extension as a whole; local `null` disables a globally configured extension. Extension matching in this merge is case-insensitive. An empty local `extensions` object is valid and, if no global converters remain, the final empty mapping means no files are converted.
+
+Example local file:
+
+```json
+{
+  "extensions": {
+    "puml": { "exe": "local-plantuml", "args": "%f -tsvg" },
+    "drawio": null
+  }
+}
+```
+
+To run without a global file, set `ignoreGlobals` to `true` and provide local extensions (or an empty object):
+
+```json
+{
+  "ignoreGlobals": true,
+  "extensions": { "puml": { "exe": "java", "args": "plantuml.jar %f -tsvg" } }
+}
+```
+
+When `ignoreGlobals` is absent or false, global `settings.json` remains required and is validated. An invalid local file always prevents startup. Only `.gfwdog.json` in the watched root is read; nested local files are ignored. Converter processes still run from the application directory, and explicit relative executable paths are still resolved there.
 
 `exe` is a program name or an explicitly named executable/command/batch script—not a full shell command—and macros are not expanded in it. A bare name such as `java` is passed to the standard process-launch mechanism unchanged: the application does not search directories, probe suffixes, or test existence in advance. Lookup is therefore platform-dependent. Prefer a full path when deterministic selection matters. An explicit relative path that contains a directory component is resolved once against the application directory, never the watched directory. Missing programs are reported when a conversion tries to launch them; later conversions try again.
 
@@ -92,4 +116,4 @@ V1 supports ordinary names, Unicode, and spaces, but does not implement advanced
 
 ## Limits
 
-Configuration has no hot reload, environment-variable expansion, converter chains, or per-directory overrides. No custom executable search or advanced argument escaping is provided. Output format and converter policy are selected by your own configured program; this application does not supply an external converter.
+Configuration has no hot reload, environment-variable expansion, converter chains, or nested per-directory overrides. The optional watched-root file is the sole local override. No custom executable search or advanced argument escaping is provided. Output format and converter policy are selected by your own configured program; this application does not supply an external converter.

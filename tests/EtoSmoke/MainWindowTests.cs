@@ -534,7 +534,8 @@ public sealed class MainWindowTests
             try
             {
                 using var application = new Application(Eto.Platforms.WinForms);
-                var preparation = StartupComposition.Prepare([watched], launchDir, appDir, ConverterConfiguration.Load);
+                var preparation = StartupComposition.Prepare([watched], launchDir, appDir,
+                    (application, root) => ConverterConfiguration.Load(application, root));
                 Assert.False(preparation.IsValid);
                 var starts = 0;
                 StartupComposition.TryStart(preparation, (_, _) => starts++);
@@ -602,7 +603,7 @@ public sealed class MainWindowTests
             converterStarts++;
         }
         var invalidRoot = StartupComposition.Prepare([Path.Combine(root, "missing")], launch, app,
-            _ => ConverterConfiguration.LoadFile(Path.Combine(app, "settings.json")));
+            (application, _) => ConverterConfiguration.LoadFile(Path.Combine(application, "settings.json")));
         Assert.False(StartupComposition.TryStart(invalidRoot, InstrumentedStart));
         Assert.False(invalidRoot.IsValid);
         Assert.Equal(StartupDiagnosticCode.InvalidWatchedRoot, invalidRoot.Diagnostic!.Code);
@@ -623,7 +624,7 @@ public sealed class MainWindowTests
         Assert.Equal(0, converterStarts);
 
         var valid = StartupComposition.Prepare([watched], launch, app,
-            path =>
+            (path, _) =>
             {
                 File.WriteAllText(Path.Combine(path, "settings.json"), "{\"extensions\":{\"x\":{\"exe\":\"converter\",\"args\":\"%f\"}}}");
                 return ConverterConfiguration.Load(path);
@@ -636,6 +637,29 @@ public sealed class MainWindowTests
         Assert.Equal(1, watcherStarts);
         Assert.Equal(1, converterStarts);
         Directory.Delete(root, recursive: true);
+    }
+
+    [Fact]
+    public void Startup_composition_loads_local_configuration_from_watched_root_not_launch_or_application_directory()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"gfwdog-local-startup-{Guid.NewGuid():N}");
+        var app = Directory.CreateDirectory(Path.Combine(root, "application")).FullName;
+        var launch = Directory.CreateDirectory(Path.Combine(root, "launch")).FullName;
+        var watched = Directory.CreateDirectory(Path.Combine(root, "watched")).FullName;
+        File.WriteAllText(Path.Combine(app, "settings.json"), "{\"extensions\":{\"x\":{\"exe\":\"global\",\"args\":\"\"}}}");
+        File.WriteAllText(Path.Combine(launch, ".gfwdog.json"), "{\"ignoreGlobals\":true,\"extensions\":{\"x\":{\"exe\":\"wrong\",\"args\":\"\"}}}");
+        File.WriteAllText(Path.Combine(watched, ".gfwdog.json"), "{\"ignoreGlobals\":true,\"extensions\":{\"x\":{\"exe\":\"watched\",\"args\":\"\"}}}");
+
+        try
+        {
+            var preparation = StartupComposition.Prepare([watched], launch, app,
+                ConverterConfiguration.Load);
+
+            Assert.True(preparation.IsValid, preparation.Diagnostic?.Message);
+            Assert.Equal("watched", preparation.Configuration!.Converters["x"].Executable);
+            Assert.Equal(watched, preparation.Launch!.WatchedRoot);
+        }
+        finally { Directory.Delete(root, recursive: true); }
     }
 
     [Fact]

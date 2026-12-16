@@ -4,7 +4,7 @@ GraphicsFileWatchdog watches a selected directory tree and runs user-configured 
 
 ## User documentation
 
-- [Configuration and argument templates](docs/configuration-and-arguments.md) — `settings.json`, supported macros, EXE/CMD/BAT examples, and v1 argument limits.
+- [Configuration and argument templates](docs/configuration-and-arguments.md) — global `settings.json`, optional watched-root `.gfwdog.json`, merge/disable rules, supported macros, EXE/CMD/BAT examples, and v1 argument limits.
 - [Operation and guarantee boundaries](docs/operation-and-guarantees.md) — start-up, discovery, recovery, conversion order, diagnostics, failure boundaries, shutdown, and current limitations.
 
 ## Internal documentation

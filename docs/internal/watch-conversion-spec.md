@@ -9,7 +9,7 @@ Confirmed decisions:
 - The application executable is named [gfwdog.exe](../../gfwdog.exe).
 - Preserve a concurrency-safe per-file dictionary, a FIFO command queue, and one background conversion worker.
 - Use a fixed two-second debounce interval and per-file revisions in addition to filesystem modification timestamps.
-- Read [settings.json](../../settings.json) beside the executable, not from the watched directory.
+- Read global `settings.json` beside the executable and optional `.gfwdog.json` from the watched root at startup.
 - Run converters with the executable directory as their working directory.
 - Support executable programs and Windows command/batch scripts, wait for completion, and obtain their exit codes. Literal Windows START is not required.
 
@@ -42,9 +42,10 @@ Configuration is UTF-8 strict JSON: property names require double quotes, commen
 
 | Property | Contract |
 | --- | --- |
-| [`extensions`](watch-conversion-spec.md:57) | Required nonempty object mapping input extensions to converter definitions. |
+| [`extensions`](watch-conversion-spec.md:57) | Required object mapping input extensions to converter definitions. Global configuration requires at least one definition; local configuration may be empty. |
 | [`exe`](watch-conversion-spec.md:59) | Required nonempty string identifying one executable or command/batch script; it is not an entire shell command and has no macro expansion. |
 | [`args`](watch-conversion-spec.md:60) | Required string containing the argument template; an empty template is valid. |
+| [`ignoreGlobals`](watch-conversion-spec.md:70) | Optional local-file boolean. When true, global settings are not loaded. It is not valid in `settings.json`. |
 
 Extension keys have no leading dot. Reject empty keys, whitespace, path separators, wildcard characters, and keys containing dots. Matching is case-insensitive on Windows and uses the final filename extension. Reject normalized duplicates such as puml and PUML. Files without a mapped extension are ignored.
 
@@ -67,7 +68,9 @@ Valid example contents for [settings.json](../../settings.json):
 }
 ```
 
-Read configuration once at startup. Missing, unreadable, malformed, or invalid configuration prevents monitoring. Report the configuration path and validation reason. Hot reload, environment-variable expansion in configuration, converter chains, and per-directory configuration are out of scope.
+Read the local `.gfwdog.json` in the watched root first, if present. It has the same strict UTF-8 JSON and converter-definition format as the global file, plus optional boolean `ignoreGlobals`. Duplicate and unknown properties are rejected. Local extension definitions completely replace global definitions for the same extension, case-insensitively. A local extension value of `null` disables that extension, even if it is globally configured. Local `extensions` may be empty, and an empty merged result is valid.
+
+Unless local `ignoreGlobals` is `true`, load the required global `settings.json` beside the executable and merge its mappings with the local layer. If `ignoreGlobals` is `true`, do not read or require the global file. If no local file exists, global settings alone apply and remain required. An unreadable, malformed, or invalid file in an active layer prevents monitoring; report its path and validation reason. Only the watched root's local file is considered; nested configuration files and hot reload are out of scope. Converter working directory and base for explicit relative executable paths remain the application directory.
 
 Launch the configured program using standard [.NET process launching](watch-conversion-spec.md:91), without a custom resolver, directory search, executable-existence probe, extension probing or cached lookup results. An explicit relative path containing a directory component may be normalized once against the application directory; this is path normalization, not a search. Pass a bare name unchanged to the standard launch mechanism, accepting its platform-dependent lookup behavior without guaranteeing application-first lookup or suffix priority. Do not use the watched root as a program lookup base. Prefer an explicit full program path when deterministic selection matters; specify command/batch script extensions explicitly. A missing program is a per-conversion launch failure, not a startup validation error; later conversions attempt launching again.
 
