@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/tests/">
+    <Project Path="tests/ProcessStub/ProcessStub.csproj" />
+  </Folder>
+  <Project Path="src/GraphicsFileWatchdog.App/GraphicsFileWatchdog.App.csproj" />
+  <Project Path="src/GraphicsFileWatchdog.Core/GraphicsFileWatchdog.Core.csproj" />
+  <Project Path="tests/GraphicsFileWatchdog.Tests/GraphicsFileWatchdog.Tests.csproj" />
+</Solution>
