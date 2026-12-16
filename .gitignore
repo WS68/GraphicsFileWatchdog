@@ -1,0 +1,31 @@
+# .NET build outputs
+**/bin/
+**/obj/
+
+# Local agent/command configuration
+misc/enabled-commands.json
+
+# Test and coverage artifacts
+**/TestResults/
+coverage/
+coverage.*
+*.coverage
+*.coveragexml
+
+# Visual Studio and Rider user state
+.vs/
+.idea/
+*.suo
+*.user
+*.userosscache
+*.sln.docstates
+
+# Operating system and editor temporary files
+Thumbs.db
+Desktop.ini
+.DS_Store
+*.tmp
+*.temp
+*.swp
+*.swo
+*~
