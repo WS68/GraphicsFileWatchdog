@@ -7,6 +7,10 @@
     "drawio": {
       "exe": "drawio_c.cmd",
       "args": "%f"
+    },
+    "mmd": {
+      "exe": "mmd_c.cmd",
+      "args": "%f"
     }
   }
 }
