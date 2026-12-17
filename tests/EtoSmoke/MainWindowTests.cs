@@ -736,9 +736,14 @@ public sealed class MainWindowTests
                         var bottom = Assert.IsType<TableLayout>(layout.Rows[1].Cells[0].Control);
                         Assert.Single(bottom.Rows);
                         Assert.Same(bottom, window.CloseButton.Parent);
-                        Assert.Equal(2, bottom.Rows[0].Cells.Count);
-                        Assert.Same(window.CloseButton, bottom.Rows[0].Cells[1].Control);
-                        Assert.False(bottom.Rows[0].Cells[1].ScaleWidth);
+                        Assert.Equal(3, bottom.Rows[0].Cells.Count);
+                        Assert.Same(window.ClearButton, bottom.Rows[0].Cells[0].Control);
+                        Assert.False(bottom.Rows[0].Cells[0].ScaleWidth);
+                        Assert.Equal("Очистить", window.ClearButton.Text);
+                        Assert.Same(window.ErrorIndicator, bottom.Rows[0].Cells[1].Control);
+                        Assert.True(bottom.Rows[0].Cells[1].ScaleWidth);
+                        Assert.Same(window.CloseButton, bottom.Rows[0].Cells[2].Control);
+                        Assert.False(bottom.Rows[0].Cells[2].ScaleWidth);
                         Assert.Equal("Закрыть", window.CloseButton.Text);
                         using var monospace = new Font(FontFamilies.Monospace, 10);
                         Assert.Equal(monospace.FamilyName, window.LogArea.Font.FamilyName);
@@ -757,6 +762,8 @@ public sealed class MainWindowTests
                         Assert.True(window.LogArea.Width > initialLogWidth,
                             "Resize did not expand the log area horizontally.");
                         Assert.Equal(initialBottomHeight, bottom.Height);
+                        Assert.True(window.ClearButton.Bounds.Left <= 2,
+                            $"Clear button is not aligned to the left side: {window.ClearButton.Bounds}.");
                         Assert.True(window.CloseButton.Bounds.Right <= bottom.Width,
                             $"Close button extends outside the bottom row: bottom={bottom.Bounds}; " +
                             $"button={window.CloseButton.Bounds}; location={window.CloseButton.Location}; " +
@@ -790,6 +797,66 @@ public sealed class MainWindowTests
         thread.SetApartmentState(ApartmentState.STA);
         thread.Start();
         Assert.True(completed.Wait(TimeSpan.FromSeconds(20)), "Deployment/layout Eto window did not close.");
+        Assert.Null(failure);
+    }
+
+    [Fact]
+    public void Clear_button_discards_retained_lines_and_queued_projections_keep_new_messages()
+    {
+        Exception? failure = null;
+        using var completed = new ManualResetEventSlim();
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                using var application = new Application(Eto.Platforms.WinForms);
+                var log = new TimestampedLog(new SystemClock());
+                var pending = new System.Collections.Concurrent.ConcurrentQueue<Action>();
+                var holdProjections = true;
+                var root = Path.GetTempPath();
+                using var window = new MainWindow(log, new LaunchContext(root, root, root), null,
+                    action =>
+                    {
+                        if (holdProjections) pending.Enqueue(action);
+                        else application.AsyncInvoke(action);
+                    }, application.Quit);
+                window.Shown += async (_, _) =>
+                {
+                    try
+                    {
+                        window.ReportMonitoringFailure("monitoring failure");
+                        await Task.Run(() => log.Write("old background message"));
+                        Assert.NotEmpty(log.Lines);
+                        window.ClearButton.PerformClick();
+                        Assert.Empty(log.Lines);
+                        Assert.True(string.IsNullOrEmpty(window.LogArea.Text));
+                        window.ClearButton.PerformClick();
+                        while (pending.TryDequeue(out var projection)) projection();
+                        Assert.True(string.IsNullOrEmpty(window.LogArea.Text));
+                        Assert.True(window.ErrorIndicator.Visible);
+                        Assert.Equal("monitoring failure", window.ErrorIndicator.Text);
+
+                        await Task.Run(() => log.Write("new background message"));
+                        while (pending.TryDequeue(out var newProjection)) newProjection();
+                        Assert.Single(log.Lines);
+                        Assert.Contains("new background message", window.LogArea.Text, StringComparison.Ordinal);
+                        Assert.DoesNotContain("old background message", window.LogArea.Text, StringComparison.Ordinal);
+                    }
+                    catch (Exception exception) { failure = exception; }
+                    finally
+                    {
+                        holdProjections = false;
+                        window.CloseButton.PerformClick();
+                    }
+                };
+                application.Run(window);
+            }
+            catch (Exception exception) { failure = exception; }
+            finally { completed.Set(); }
+        }) { IsBackground = true };
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        Assert.True(completed.Wait(TimeSpan.FromSeconds(20)), "Clear log Eto window did not close.");
         Assert.Null(failure);
     }
 

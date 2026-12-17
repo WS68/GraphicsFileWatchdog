@@ -77,6 +77,7 @@ internal sealed class MainWindow : Form
     private Task? _shutdownTask;
 
     internal TextArea LogArea => _logArea;
+    internal Button ClearButton { get; }
     internal Button CloseButton { get; }
     internal Label ErrorIndicator => _errorIndicator;
 
@@ -100,6 +101,12 @@ internal sealed class MainWindow : Form
         };
         _errorIndicator = new Label { Text = diagnostic?.Message ?? string.Empty, Visible = diagnostic is not null };
 
+        ClearButton = new Button { Text = "Очистить" };
+        ClearButton.Click += (_, _) =>
+        {
+            _log.Clear();
+            UpdateLogProjection();
+        };
         CloseButton = new Button { Text = "Закрыть" };
         CloseButton.Click += (_, _) => BeginShutdown();
         Content = new TableLayout
@@ -114,6 +121,7 @@ internal sealed class MainWindow : Form
                     Rows =
                     {
                         new TableRow(
+                            new TableCell(ClearButton, false),
                             new TableCell(_errorIndicator, true),
                             new TableCell(CloseButton, false))
                     }

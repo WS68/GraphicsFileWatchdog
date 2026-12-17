@@ -172,6 +172,8 @@ Waiting covers the launched program or script's foreground command. A converter 
 
 Every visible log line receives the local-time prefix `[HH:mm:ss] `. Background producers dispatch through the Eto application asynchronous UI invocation mechanism required by [the UI guidance](application-design.md#ui-and-logging). Retain at most 1,000 entries, evict oldest first, and scroll to the newest entry. Long or multiline diagnostic text must not bypass this entry limit. Preserve selectable/copyable read-only text, monospace presentation, and responsive resizing.
 
+The Clear button immediately removes retained and displayed log lines without confirmation or an additional log entry. Later messages remain visible; clearing does not reset the error indicator or affect monitoring.
+
 ## 9. Shutdown and failure boundaries
 
 The Close control and normal window-close action converge on one application-lifetime shutdown coordinator. Preserve the existing requirement that Close quits the Eto application. Begin cancellation before disposal, stop/dispose the watcher, stop scan production, reject new registrations, complete the queue, cancel eligibility/retry waits, and discard pending commands. Do not wait for the full backlog. Complete coordinated asynchronous teardown before final application exit rather than launching fire-and-forget cleanup that can be interrupted by process termination; keep UI message processing responsive during teardown.
