@@ -32,6 +32,8 @@ public sealed class ScanRequestProducer : IAsyncDisposable
 
     public Task Completion => _completion;
 
+    public event Action? StartupScanCompleted;
+
     private sealed record ScanRequest(string? Path, bool Recovery = false);
 
     public bool RequestStartupScan() => Enqueue(new ScanRequest(null));
@@ -89,7 +91,12 @@ public sealed class ScanRequestProducer : IAsyncDisposable
                 try
                 {
                     if (request.Recovery) await _recoveryAsync!(_cancellation.Token).ConfigureAwait(false);
-                    else await _scanAsync(request.Path, _cancellation.Token).ConfigureAwait(false);
+                    else
+                    {
+                        await _scanAsync(request.Path, _cancellation.Token).ConfigureAwait(false);
+                        if (request.Path is null && !_cancellation.IsCancellationRequested)
+                            StartupScanCompleted?.Invoke();
+                    }
                 }
                 finally { lock (_gate) { _active = null; _hasActive = false; } }
             }

@@ -36,7 +36,7 @@ internal static class Program
                             if (Volatile.Read(ref acceptMonitoringUi) != 0)
                                 reportFailure?.Invoke(message);
                         });
-                    }));
+                    }, dispatchOnUi: action => application.AsyncInvoke(action)));
         }
         catch (Exception exception)
         {

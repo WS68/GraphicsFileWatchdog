@@ -6,6 +6,26 @@ namespace GraphicsFileWatchdog.Tests;
 public sealed class ScanRequestProducerTests
 {
     [Fact]
+    public async Task Startup_completion_follows_the_scan_not_its_request()
+    {
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var completed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var producer = new ScanRequestProducer(async (_, token) =>
+        {
+            started.TrySetResult();
+            await release.Task.WaitAsync(token);
+            return EmptyResult();
+        }, NewRoot());
+        producer.StartupScanCompleted += () => completed.TrySetResult();
+        Assert.True(producer.RequestStartupScan());
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.False(completed.Task.IsCompleted);
+        release.TrySetResult();
+        await completed.Task.WaitAsync(TimeSpan.FromSeconds(5));
+    }
+
+    [Fact]
     public async Task Repeated_request_does_not_start_parallel_or_duplicate_scan()
     {
         var root = NewRoot();
