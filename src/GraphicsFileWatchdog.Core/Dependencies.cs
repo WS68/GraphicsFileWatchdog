@@ -145,6 +145,14 @@ public sealed class TimestampedLog : ILogSink
         }
     }
 
+    public void Clear()
+    {
+        lock (_gate)
+        {
+            _lines.Clear();
+        }
+    }
+
     public void Write(string message)
     {
         ArgumentNullException.ThrowIfNull(message);

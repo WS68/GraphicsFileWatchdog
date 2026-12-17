@@ -6,6 +6,24 @@ namespace GraphicsFileWatchdog.Tests;
 public sealed class LogTests
 {
     [Fact]
+    public void Clear_RemovesRetainedLinesAndAllowsSubsequentBoundedWrites()
+    {
+        var log = new TimestampedLog(new FixedClock(new DateTimeOffset(2026, 12, 12, 9, 8, 7, TimeSpan.Zero)));
+        log.Clear();
+        log.Write("before\nclear");
+        log.Clear();
+        log.Clear();
+        Assert.Empty(log.Lines);
+
+        for (var index = 0; index <= TimestampedLog.MaximumLines; index++)
+            log.Write($"after-{index}");
+
+        Assert.Equal(TimestampedLog.MaximumLines, log.Lines.Count);
+        Assert.Equal("[09:08:07] after-1", log.Lines[0]);
+        Assert.Equal("[09:08:07] after-1000", log.Lines[^1]);
+    }
+
+    [Fact]
     public void Write_FormatsTimestampAndRetainsOnlyNewestThousandLines()
     {
         var log = new TimestampedLog(new FixedClock(new DateTimeOffset(2026, 12, 12, 9, 8, 7, TimeSpan.Zero)));
