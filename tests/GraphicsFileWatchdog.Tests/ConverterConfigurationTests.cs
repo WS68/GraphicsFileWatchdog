@@ -6,6 +6,44 @@ namespace GraphicsFileWatchdog.Tests;
 
 public sealed class ConverterConfigurationTests : IDisposable
 {
+    [Theory]
+    [InlineData("", false)]
+    [InlineData(",\"utf8errors\":false", false)]
+    [InlineData(",\"utf8errors\":true", true)]
+    public void Error_encoding_option_is_propagated_to_commands(string option, bool expected)
+    {
+        Write("{\"extensions\":{\"x\":{\"exe\":\"converter.cmd\",\"args\":\"\"" + option + "}}}");
+        var config = ConverterConfiguration.Load(_directory);
+        var prepared = config.PrepareProcessForFile(Path.Combine(_directory, "file.x"), _directory, _directory);
+        Assert.Equal(expected, config.Converters["x"].Utf8Errors);
+        Assert.Equal(expected, prepared.Utf8Errors);
+        Assert.Equal(expected, WindowsScriptCommandBuilder.Prepare(prepared).Utf8Errors);
+    }
+
+    [Theory]
+    [InlineData("null")]
+    [InlineData("1")]
+    [InlineData("\"true\"")]
+    public void Error_encoding_option_rejects_non_boolean_values(string value)
+    {
+        Write("{\"extensions\":{\"x\":{\"exe\":\"tool\",\"args\":\"\",\"utf8errors\":" + value + "}}}");
+        Assert.Contains("utf8errors", Assert.Throws<ConfigurationLoadException>(() => ConverterConfiguration.Load(_directory)).Reason);
+    }
+
+    [Fact]
+    public void Local_replacement_does_not_inherit_error_encoding()
+    {
+        Write("{\"extensions\":{\"x\":{\"exe\":\"global\",\"args\":\"\",\"utf8errors\":true}}}");
+        File.WriteAllText(Path.Combine(_directory, ".gfwdog.json"), "{\"extensions\":{\"x\":{\"exe\":\"local\",\"args\":\"\"}}}");
+        Assert.False(ConverterConfiguration.Load(_directory, _directory).Converters["x"].Utf8Errors);
+    }
+
+    [Fact]
+    public void Duplicate_error_encoding_option_is_rejected()
+    {
+        Write("{\"extensions\":{\"x\":{\"exe\":\"tool\",\"args\":\"\",\"utf8errors\":true,\"utf8errors\":false}}}");
+        Assert.Contains("duplicate property 'utf8errors'", Assert.Throws<ConfigurationLoadException>(() => ConverterConfiguration.Load(_directory)).Reason);
+    }
     private readonly string _directory = Path.Combine(Path.GetTempPath(), "GraphicsFileWatchdog config tests " + Guid.NewGuid().ToString("N"));
     private string ConfigPath => Path.Combine(_directory, "settings.json");
 

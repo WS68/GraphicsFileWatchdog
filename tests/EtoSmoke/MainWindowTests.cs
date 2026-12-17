@@ -243,7 +243,7 @@ public sealed class MainWindowTests
         var cmd = Path.Combine(appDir, "ok.cmd");
         var bat = Path.Combine(appDir, "failed.bat");
         await File.WriteAllTextAsync(cmd, "@echo off\r\ncopy /y \"%~1\" \"%~2\" >nul\r\nexit /b 0\r\n");
-        await File.WriteAllTextAsync(bat, "@echo off\r\ncopy /y \"%~1\" \"%~2\" >nul\r\nexit /b 23\r\n");
+        await File.WriteAllTextAsync(bat, $"@echo off\r\ncopy /y \"%~1\" \"%~2\" >nul\r\n\"{stub}\" --error-text 65001 23\r\nexit /b %errorlevel%\r\n");
         var missing = Path.Combine(appDir, "missing.exe");
         var settings = Path.Combine(appDir, "settings.json");
         await File.WriteAllTextAsync(settings, System.Text.Json.JsonSerializer.Serialize(new
@@ -252,7 +252,7 @@ public sealed class MainWindowTests
             {
                 x = new { exe = stub, args = "--streams 0 %f" },
                 cmd = new { exe = cmd, args = "%f %n.out" },
-                bat = new { exe = bat, args = "%f %n.out" },
+                bat = new { exe = bat, args = "%f %n.out", utf8errors = true },
                 fail = new { exe = missing, args = "%f" },
                 macro = new { exe = stub, args = "%s" }
             }
@@ -288,6 +288,9 @@ public sealed class MainWindowTests
                             var good = Path.Combine(watched, "good.x");
                             await File.WriteAllTextAsync(good, "good");
                             await WaitForLog(log, "Converted", 1);
+                            var captured = await File.ReadAllTextAsync(Path.Combine(appDir, "captured.json"));
+                            Assert.Contains("--streams", captured);
+                            Assert.Contains(Path.GetFileName(good), captured);
 
                             var cmdInput = Path.Combine(watched, "cmd.cmd");
                             await File.WriteAllTextAsync(cmdInput, "cmd-payload");
@@ -297,6 +300,10 @@ public sealed class MainWindowTests
                             var batInput = Path.Combine(watched, "bat.bat");
                             await File.WriteAllTextAsync(batInput, "bat-payload");
                             await WaitForLog(log, "Failed 23", 1);
+                            await WaitForLog(log, "second 世界", 1);
+                            using (var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(5)))
+                                while (!window.LogArea.Text.Contains("second 世界", StringComparison.Ordinal))
+                                    await Task.Delay(10, deadline.Token);
                             Assert.Equal("bat-payload", await File.ReadAllTextAsync(Path.Combine(appDir, "bat.out")));
 
                             var expected = new[]
@@ -308,6 +315,10 @@ public sealed class MainWindowTests
                                 $"Converting {batInput}...", "Failed 23"
                             };
                             var visible = log.Lines.Select(line => line[(line.IndexOf(']') + 2)..]).ToArray();
+                            var failedIndex = Array.IndexOf(visible, "Failed 23");
+                            Assert.Equal("Ошибка: тест", visible[failedIndex + 1]);
+                            Assert.Equal("second 世界", visible[failedIndex + 2]);
+                            Assert.Contains("Ошибка: тест", window.LogArea.Text, StringComparison.Ordinal);
                             var relevant = visible.Where(line => line.StartsWith("Converting ", StringComparison.Ordinal) ||
                                 line.StartsWith("Preparation failed", StringComparison.Ordinal) ||
                                 line is "Converted" or "Failed 23").ToArray();
@@ -315,9 +326,6 @@ public sealed class MainWindowTests
                             for (var index = 0; index < expected.Length; index++)
                                 Assert.StartsWith(expected[index], relevant[index], StringComparison.Ordinal);
                             Assert.DoesNotContain(visible, line => line.Length > 1000 || line.StartsWith("oooo", StringComparison.Ordinal));
-                            var captured = await File.ReadAllTextAsync(Path.Combine(appDir, "captured.json"));
-                            Assert.Contains("--streams", captured);
-                            Assert.Contains(Path.GetFileName(good), captured);
                             Assert.DoesNotContain(visible, line => line.Contains("Monitoring failed", StringComparison.OrdinalIgnoreCase));
                             Assert.False(File.Exists(missing));
                             window.CloseButton.PerformClick();

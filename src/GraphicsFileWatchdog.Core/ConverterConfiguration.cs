@@ -4,7 +4,7 @@ using System.Text.Json;
 
 namespace GraphicsFileWatchdog.Core;
 
-public sealed record ConverterDefinition(string Executable, string ArgumentTemplate, ParsedArgumentTemplate ParsedTemplate);
+public sealed record ConverterDefinition(string Executable, string ArgumentTemplate, ParsedArgumentTemplate ParsedTemplate, bool Utf8Errors = false);
 
 public sealed class ConverterConfiguration
 {
@@ -145,7 +145,7 @@ public sealed class ConverterConfiguration
     private static ConverterDefinition ParseConverter(JsonElement element, string extension)
     {
         RequireKind(element, JsonValueKind.Object, $"converter for '{extension}' must be an object");
-        EnsureProperties(element, "exe", "args");
+        EnsureProperties(element, "exe", "args", "utf8errors");
         if (!element.TryGetProperty("exe", out var exe))
             throw Invalid($"converter for '{extension}' is missing required property 'exe'");
         if (!element.TryGetProperty("args", out var args))
@@ -156,9 +156,16 @@ public sealed class ConverterConfiguration
         if (string.IsNullOrWhiteSpace(executable))
             throw Invalid($"'exe' for '{extension}' must not be empty");
         var argumentTemplate = args.GetString()!;
+        var utf8Errors = false;
+        if (element.TryGetProperty("utf8errors", out var encoding))
+        {
+            if (encoding.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+                throw Invalid($"'utf8errors' for '{extension}' must be a boolean");
+            utf8Errors = encoding.GetBoolean();
+        }
         try
         {
-            return new ConverterDefinition(executable, argumentTemplate, ArgumentTemplateParser.Parse(argumentTemplate));
+            return new ConverterDefinition(executable, argumentTemplate, ArgumentTemplateParser.Parse(argumentTemplate), utf8Errors);
         }
         catch (ArgumentTemplateException exception)
         {

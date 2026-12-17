@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Diagnostics;
+using System.Text;
 
 var resultPath = Path.Combine(Environment.CurrentDirectory, "captured.json");
 await File.WriteAllTextAsync(resultPath, JsonSerializer.Serialize(new
@@ -10,6 +11,22 @@ await File.WriteAllTextAsync(resultPath, JsonSerializer.Serialize(new
 
 var recordInvocationIndex = Array.IndexOf(args, "--record-invocation");
 var copyIndex = Array.IndexOf(args, "--copy");
+if (args.Length > 0 && args[0] == "--error-boundary")
+{
+    var bytes = Encoding.UTF8.GetBytes(new string('a', 65_535) + "😀tail");
+    await Console.OpenStandardError().WriteAsync(bytes);
+    Environment.ExitCode = 7;
+    return;
+}
+if (args.Length >= 3 && args[0] == "--error-text")
+{
+    Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+    var encoding = Encoding.GetEncoding(int.Parse(args[1]));
+    var bytes = encoding.GetBytes("Ошибка: тест\nsecond 世界\n");
+    await Console.OpenStandardError().WriteAsync(bytes);
+    Environment.ExitCode = int.Parse(args[2]);
+    return;
+}
 if (copyIndex >= 0 && copyIndex + 2 < args.Length)
 {
     File.Copy(args[copyIndex + 1], args[copyIndex + 2], overwrite: true);

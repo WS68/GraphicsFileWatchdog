@@ -46,6 +46,7 @@ Configuration is UTF-8 strict JSON: property names require double quotes, commen
 | [`extensions`](watch-conversion-spec.md:57) | Required object mapping input extensions to converter definitions. Global configuration requires at least one definition; local configuration may be empty. |
 | [`exe`](watch-conversion-spec.md:59) | Required nonempty string identifying one executable or command/batch script; it is not an entire shell command and has no macro expansion. |
 | [`args`](watch-conversion-spec.md:60) | Required string containing the argument template; an empty template is valid. |
+| `utf8errors` | Optional per-converter boolean, default false; true selects UTF-8 decoding of standard error, false selects the Windows system ANSI code page. |
 | [`ignoreGlobals`](watch-conversion-spec.md:70) | Optional local-file boolean. When true, global settings are not loaded. It is not valid in `settings.json`. |
 
 Extension keys have no leading dot. Reject empty keys, whitespace, path separators, wildcard characters, and keys containing dots. Matching is case-insensitive on Windows and uses the final filename extension. Reject normalized duplicates such as puml and PUML. Files without a mapped extension are ignored.
@@ -161,11 +162,11 @@ For an eligible claimed input:
 1. Publish `Converting {absolute input path}...` to the main log.
 2. Expand and simply quote argument tokens, then attempt the configured process launch in the application directory without an additional console window; do not perform custom program lookup.
 3. Wait asynchronously for completion while keeping the main window responsive.
-4. Exit code zero publishes exactly `Converted`; any nonzero code publishes `Failed {return_code}`. The preceding conversion-start line identifies the file because conversions are sequential.
+4. Exit code zero publishes exactly `Converted`; any nonzero code publishes `Failed {return_code}`, followed by captured standard error if nonempty and a truncation notice if applicable. The preceding conversion-start line identifies the file because conversions are sequential.
 
 A launch, macro, or preparation failure has no invented return code. Log the affected input, failure stage, and useful exception message separately; do not emit `Converted` or a numeric process-failure line when no process exit code exists. Normal nonzero converter exits and launch failures are not automatically retried; a new observation or recovery scan can submit the file again.
 
-Drain redirected standard output and standard error concurrently and asynchronously to avoid pipe deadlock. In v1, consume and discard their contents rather than storing unbounded output or mixing it with the specified main-log protocol. Durable converter-output capture is out of scope.
+Drain redirected standard output and standard error concurrently and asynchronously to avoid pipe deadlock. Discard standard output. Capture at most the first 65,536 UTF-16 code units of standard error, avoiding a split surrogate pair, and continue draining discarded excess. Report truncation on failure. Decode standard error using the Windows system ANSI code page by default or UTF-8 if the selected extension has `utf8errors` set to true. The converter is responsible for emitting the chosen encoding. Do not publish standard error on successful exit or cancellation. Durable converter-output capture is out of scope.
 
 Waiting covers the launched program or script's foreground command. A converter that detaches work must itself wait for its child and propagate its final exit code; otherwise successful process exit does not prove conversion completion. No conversion timeout is imposed in v1, so a hung converter blocks subsequent conversions until application shutdown.
 

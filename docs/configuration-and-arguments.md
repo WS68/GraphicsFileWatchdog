@@ -23,6 +23,10 @@ Minimal example:
 
 `extensions` is an object. In global settings it must contain at least one converter; in local settings it may be empty. Each key is an input extension without a leading dot; keys cannot be empty, contain whitespace, path separators, wildcard characters, or dots. Matching is case-insensitive and uses the final filename extension. Files without a mapped extension are ignored. Each converter definition requires a nonempty `exe` and an `args` string; an empty `args` value is valid.
 
+Each converter may also specify the boolean `utf8errors`. When absent or false, its standard error is decoded with the Windows system ANSI code page; when true, UTF-8 is used instead. Configure the converter or script to emit the selected encoding. Windows console OEM code pages such as CP866 can differ from ANSI. This setting does not change the encoding of configuration files or force the child process to use an encoding.
+
+For example: `"puml": { "exe": "java", "args": "plantuml.jar %f -tsvg", "utf8errors": true }`. A local replacement is a complete definition, so an omitted flag defaults to false rather than inheriting the global flag.
+
 The local file accepts optional boolean `ignoreGlobals` and supports full per-extension replacement and disabling. A local converter replaces the global converter for that extension as a whole; local `null` disables a globally configured extension. Extension matching in this merge is case-insensitive. An empty local `extensions` object is valid and, if no global converters remain, the final empty mapping means no files are converted.
 
 Example local file:

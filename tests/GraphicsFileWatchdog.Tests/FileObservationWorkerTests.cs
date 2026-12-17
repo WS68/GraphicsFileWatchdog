@@ -671,7 +671,7 @@ public sealed class FileObservationWorkerTests
             Assert.Equal(appDirectory, captured!["WorkingDirectory"].GetString());
             Assert.Equal([Path.Combine(watchDirectory, "diagram 世界.svg"), "--record-invocation", exitCode.ToString()],
                 captured["Arguments"].EnumerateArray().Select(value => value.GetString()!).ToArray());
-            Assert.Equal([$"Converting {Path.GetFullPath(inputPath)}...", exitCode == 0 ? "Converted" : $"Failed {exitCode}"], log.Messages);
+            AssertStreamFixtureLog(log.Messages, inputPath, exitCode);
         }
         finally
         {
@@ -719,7 +719,7 @@ public sealed class FileObservationWorkerTests
             Assert.Equal(appDirectory, captured!["WorkingDirectory"].GetString());
             Assert.Equal([Path.GetFullPath(inputPath), "diagram 世界.svg", "--record-invocation", exitCode.ToString()],
                 captured["Arguments"].EnumerateArray().Select(value => value.GetString()!).ToArray());
-            Assert.Equal([$"Converting {Path.GetFullPath(inputPath)}...", exitCode == 0 ? "Converted" : $"Failed {exitCode}"], log.Messages);
+            AssertStreamFixtureLog(log.Messages, inputPath, exitCode);
             Assert.Empty(registry.States);
         }
         finally
@@ -767,7 +767,7 @@ public sealed class FileObservationWorkerTests
             Assert.Equal(appDirectory, captured!["WorkingDirectory"].GetString());
             Assert.Equal([Path.GetFullPath(inputPath), "diagram.svg", "--record-invocation", exitCode.ToString()],
                 captured["Arguments"].EnumerateArray().Select(value => value.GetString()!).ToArray());
-            Assert.Equal([$"Converting {Path.GetFullPath(inputPath)}...", exitCode == 0 ? "Converted" : $"Failed {exitCode}"], log.Messages);
+            AssertStreamFixtureLog(log.Messages, inputPath, exitCode);
             Assert.Empty(registry.States);
         }
         finally
@@ -816,7 +816,7 @@ public sealed class FileObservationWorkerTests
             Assert.Equal(appDirectory, captured!["WorkingDirectory"].GetString());
             Assert.Equal(["--record-invocation", exitCode.ToString()],
                 captured["Arguments"].EnumerateArray().Select(value => value.GetString()!).ToArray());
-            Assert.Equal([$"Converting {Path.GetFullPath(inputPath)}...", exitCode == 0 ? "Converted" : $"Failed {exitCode}"], log.Messages);
+            AssertStreamFixtureLog(log.Messages, inputPath, exitCode);
         }
         finally
         {
@@ -860,7 +860,7 @@ public sealed class FileObservationWorkerTests
             Assert.Equal(appDirectory, captured!["WorkingDirectory"].GetString());
             Assert.Equal([Path.GetFullPath(inputPath), "diagram 世界.svg", "--record-invocation", exitCode.ToString()],
                 captured["Arguments"].EnumerateArray().Select(value => value.GetString()!).ToArray());
-            Assert.Equal([$"Converting {Path.GetFullPath(inputPath)}...", exitCode == 0 ? "Converted" : $"Failed {exitCode}"], log.Messages);
+            AssertStreamFixtureLog(log.Messages, inputPath, exitCode);
         }
         finally
         {
@@ -904,7 +904,7 @@ public sealed class FileObservationWorkerTests
             Assert.Equal(appDirectory, captured!["WorkingDirectory"].GetString());
             Assert.Equal([Path.Combine(watchDirectory, "diagram 世界.svg"), "--record-invocation", exitCode.ToString()],
                 captured["Arguments"].EnumerateArray().Select(value => value.GetString()!).ToArray());
-            Assert.Equal([$"Converting {Path.GetFullPath(inputPath)}...", exitCode == 0 ? "Converted" : $"Failed {exitCode}"], log.Messages);
+            AssertStreamFixtureLog(log.Messages, inputPath, exitCode);
         }
         finally
         {
@@ -1083,6 +1083,24 @@ public sealed class FileObservationWorkerTests
         await processor.HandleAsync(command!, CancellationToken.None);
 
         Assert.Equal([$"Converting {path}...", expectedResult], log.Messages);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(9)]
+    public async Task Processor_only_publishes_error_output_after_failure(int exitCode)
+    {
+        var clock = new FakeClock();
+        var registry = NewRegistry(clock);
+        var path = Path.Combine(Path.GetTempPath(), "stderr.x");
+        registry.Register(path, DateTimeOffset.UtcNow);
+        registry.TryDequeue(out var command);
+        var log = new RecordingLog();
+        var processor = NewProcessor(registry, new ExistingFileSystem(path), new FixedProbe(ExclusiveProbeResult.Available),
+            new ErrorOutputRunner(exitCode), log);
+        await processor.HandleAsync(command!, CancellationToken.None);
+        if (exitCode == 0) Assert.Equal([$"Converting {path}...", "Converted"], log.Messages);
+        else Assert.Equal([$"Converting {path}...", "Failed 9", "Ошибка\nsecond", "Converter standard error was truncated."], log.Messages);
     }
 
     [Fact]
@@ -1382,7 +1400,7 @@ public sealed class FileObservationWorkerTests
 
         Assert.True(registry.Register(path, DateTimeOffset.UtcNow));
         var newRevision = registry.States[path].Revision;
-        runner.Release.TrySetResult(0);
+        runner.Release.TrySetResult(new ProcessResult(0));
         await oldCompletion.WaitAsync(TimeSpan.FromSeconds(5));
 
         Assert.Equal(newRevision, registry.States[path].Revision);
@@ -1394,11 +1412,24 @@ public sealed class FileObservationWorkerTests
     private sealed class HeldCompletionRunner : IProcessRunner
     {
         public TaskCompletionSource Entered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        public TaskCompletionSource<int> Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        public Task<int> RunAsync(string executable, string arguments, string workingDirectory, CancellationToken cancellationToken)
+        public TaskCompletionSource<ProcessResult> Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public Task<ProcessResult> RunAsync(string executable, string arguments, string workingDirectory, CancellationToken cancellationToken, bool utf8Errors = false)
         {
             Entered.TrySetResult();
             return Release.Task;
+        }
+    }
+
+    private static void AssertStreamFixtureLog(List<string> messages, string inputPath, int exitCode)
+    {
+        Assert.Equal($"Converting {Path.GetFullPath(inputPath)}...", messages[0]);
+        Assert.Equal(exitCode == 0 ? "Converted" : $"Failed {exitCode}", messages[1]);
+        if (exitCode == 0) Assert.Equal(2, messages.Count);
+        else
+        {
+            Assert.Equal(4, messages.Count);
+            Assert.StartsWith(new string('o', 4096), messages[2], StringComparison.Ordinal);
+            Assert.Equal("Converter standard error was truncated.", messages[3]);
         }
     }
 
@@ -1493,54 +1524,60 @@ public sealed class FileObservationWorkerTests
         public string? Executable { get; private set; }
         public string? Arguments { get; private set; }
         public string? WorkingDirectory { get; private set; }
-        public Task<int> RunAsync(string executable, string arguments, string workingDirectory, CancellationToken cancellationToken)
+        public Task<ProcessResult> RunAsync(string executable, string arguments, string workingDirectory, CancellationToken cancellationToken, bool utf8Errors = false)
         {
             duringRun?.Invoke();
             Executable = executable;
             Arguments = arguments;
             WorkingDirectory = workingDirectory;
-            return Task.FromResult(0);
+            return Task.FromResult(new ProcessResult(0));
         }
     }
 
     private sealed class FailOnceRunner : IProcessRunner
     {
         private bool _failed;
-        public Task<int> RunAsync(string executable, string arguments, string workingDirectory, CancellationToken cancellationToken)
+        public Task<ProcessResult> RunAsync(string executable, string arguments, string workingDirectory, CancellationToken cancellationToken, bool utf8Errors = false)
         {
             if (!_failed)
             {
                 _failed = true;
                 throw new InvalidOperationException("synthetic launch failure");
             }
-            return Task.FromResult(0);
+            return Task.FromResult(new ProcessResult(0));
         }
     }
 
     private sealed class ExitCodeRunner(int exitCode) : IProcessRunner
     {
-        public Task<int> RunAsync(string executable, string arguments, string workingDirectory, CancellationToken cancellationToken) =>
-            Task.FromResult(exitCode);
+        public Task<ProcessResult> RunAsync(string executable, string arguments, string workingDirectory, CancellationToken cancellationToken, bool utf8Errors = false) =>
+            Task.FromResult(new ProcessResult(exitCode));
+    }
+
+    private sealed class ErrorOutputRunner(int exitCode) : IProcessRunner
+    {
+        public Task<ProcessResult> RunAsync(string executable, string arguments, string workingDirectory, CancellationToken cancellationToken, bool utf8Errors = false) =>
+            Task.FromResult(new ProcessResult(exitCode, "Ошибка\nsecond\n", true));
     }
 
     private sealed class ExceptionRunner(Exception exception) : IProcessRunner
     {
         public int CallCount { get; private set; }
-        public Task<int> RunAsync(string executable, string arguments, string workingDirectory, CancellationToken cancellationToken)
+        public Task<ProcessResult> RunAsync(string executable, string arguments, string workingDirectory, CancellationToken cancellationToken, bool utf8Errors = false)
         {
             CallCount++;
-            return Task.FromException<int>(exception);
+            return Task.FromException<ProcessResult>(exception);
         }
     }
 
     private sealed class CancelingRunner(CancellationTokenSource cancellation) : IProcessRunner
     {
         public int CallCount { get; private set; }
-        public Task<int> RunAsync(string executable, string arguments, string workingDirectory, CancellationToken cancellationToken)
+        public Task<ProcessResult> RunAsync(string executable, string arguments, string workingDirectory, CancellationToken cancellationToken, bool utf8Errors = false)
         {
             CallCount++;
             cancellation.Cancel();
-            return Task.FromCanceled<int>(cancellationToken);
+            return Task.FromCanceled<ProcessResult>(cancellationToken);
         }
     }
 

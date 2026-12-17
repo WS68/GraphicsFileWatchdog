@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Text;
 
 namespace GraphicsFileWatchdog.Core;
 
@@ -29,19 +30,22 @@ public interface IExclusiveFileProbe
 
 public interface IProcessRunner
 {
-    Task<int> RunAsync(string executable, string arguments, string workingDirectory, CancellationToken cancellationToken);
+    Task<ProcessResult> RunAsync(string executable, string arguments, string workingDirectory, CancellationToken cancellationToken, bool utf8Errors = false);
 }
+
+public sealed record ProcessResult(int ExitCode, string StandardError = "", bool ErrorTruncated = false);
 
 public sealed class WindowsProcessRunner(IProcessLauncher launcher) : IProcessRunner
 {
+    public const int MaximumErrorCharacters = 65_536;
     private readonly IProcessLauncher _launcher = launcher ?? throw new ArgumentNullException(nameof(launcher));
 
-    public async Task<int> RunAsync(string executable, string arguments, string workingDirectory, CancellationToken cancellationToken)
+    public async Task<ProcessResult> RunAsync(string executable, string arguments, string workingDirectory, CancellationToken cancellationToken, bool utf8Errors = false)
     {
-        using var session = await _launcher.LaunchAsync(executable, arguments, workingDirectory, cancellationToken).ConfigureAwait(false);
+        using var session = await _launcher.LaunchAsync(executable, arguments, workingDirectory, cancellationToken, utf8Errors).ConfigureAwait(false);
         var process = session.Process;
         var stdout = DrainAsync(process.StandardOutput);
-        var stderr = DrainAsync(process.StandardError);
+        var stderr = CaptureErrorAsync(process.StandardError);
         try
         {
             await process.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
@@ -63,7 +67,8 @@ public sealed class WindowsProcessRunner(IProcessLauncher launcher) : IProcessRu
         }
 
         await Task.WhenAll(stdout, stderr).ConfigureAwait(false);
-        return process.ExitCode;
+        var (text, truncated) = await stderr.ConfigureAwait(false);
+        return new ProcessResult(process.ExitCode, text, truncated);
     }
 
     private static async Task DrainAsync(StreamReader reader)
@@ -71,11 +76,28 @@ public sealed class WindowsProcessRunner(IProcessLauncher launcher) : IProcessRu
         var buffer = new char[4096];
         while (await reader.ReadAsync(buffer.AsMemory()).ConfigureAwait(false) != 0) { }
     }
+
+    private static async Task<(string Text, bool Truncated)> CaptureErrorAsync(StreamReader reader)
+    {
+        var buffer = new char[4096];
+        var captured = new StringBuilder();
+        var truncated = false;
+        int count;
+        while ((count = await reader.ReadAsync(buffer.AsMemory()).ConfigureAwait(false)) != 0)
+        {
+            var take = Math.Min(count, MaximumErrorCharacters - captured.Length);
+            captured.Append(buffer, 0, take);
+            if (take != count) truncated = true;
+        }
+        if (truncated && captured.Length > 0 && char.IsHighSurrogate(captured[^1]))
+            captured.Length--;
+        return (captured.ToString(), truncated);
+    }
 }
 
 public interface IProcessLauncher
 {
-    Task<IProcessSession> LaunchAsync(string executable, string arguments, string workingDirectory, CancellationToken cancellationToken);
+    Task<IProcessSession> LaunchAsync(string executable, string arguments, string workingDirectory, CancellationToken cancellationToken, bool utf8Errors = false);
 }
 
 public interface IProcessSession : IDisposable
