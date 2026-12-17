@@ -25,7 +25,7 @@ Capture three independent absolute paths before starting background work:
 | Application directory | The directory containing the application binary; also contains configuration and is the converter working directory. |
 | Watched root | The sole optional positional command-line argument, resolved against the launch directory; otherwise the launch directory itself. |
 
-Accept zero or one positional argument. Standard command-line quoting permits a directory containing spaces. Extra arguments, invalid paths, a missing watched root, or an inaccessible root are startup errors. Do not silently substitute the application directory.
+Accept zero or one positional argument and the optional `-i` or `--initial-message` flag, before or after the path. Standard command-line quoting permits a directory containing spaces. Extra positional arguments, invalid paths, a missing watched root, or an inaccessible root are startup errors. Do not silently substitute the application directory.
 
 Startup order:
 1. Capture and normalize paths; load and validate the complete configuration.
@@ -33,6 +33,7 @@ Startup order:
 3. Configure and enable recursive file watching before beginning discovery.
 4. Enumerate existing files in the root and ordinary subdirectories through directory depth 15 on a background producer; submit matching files through the same registration path used for notifications.
 5. Continue processing watcher notifications during discovery. Startup discovery and watcher overlap may submit duplicates; revisions make superseded pending commands harmless.
+6. With the optional initial-message flag, after discovery completes, report `All files processed.` once when the worker next observes an empty queue, including an empty initial tree. Wake an already idle worker for a recheck. This is a best-effort queue-idle notification, not a guarantee of successful conversions or future inactivity; rare races may suppress it.
 
 Root-level startup failures are shown in the GUI log and a GUI error indication, with no watcher or converter started; the window remains closable. A failing descendant directory is logged and skipped while other directories continue. Discovery traverses ordinary directories to a maximum depth of 15 relative to the watched root (root depth 0); files directly inside depth-15 directories are included, but deeper directories are not traversed. Subtree scans and notification-triggered discovery use the same root-relative limit.
 

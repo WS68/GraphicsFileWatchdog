@@ -10,13 +10,14 @@ internal sealed class ApplicationRuntime
     private readonly ScanRequestProducer _scans;
     private readonly RecursiveFileWatcher _watcher;
     private readonly Task _workerCompletion;
+    private int _acceptInitialMessage = 1;
     private int _disposed;
 
     private ApplicationRuntime(LaunchContext launch, ConverterConfiguration configuration, ILogSink log,
         Action<string> monitoringFailure, IObservationCommandQueue? commandQueue = null,
         Action<string>? startupBoundary = null, Action? workerIdle = null,
         Func<string, FileSystemWatcher>? watcherFactory = null, Action<RecursiveFileWatcher>? watcherStarted = null,
-        IWatcherErrorAdapter? watcherErrorAdapter = null)
+        IWatcherErrorAdapter? watcherErrorAdapter = null, Action<Action>? dispatchOnUi = null)
     {
         var clock = new SystemClock();
         var monotonic = new StopwatchMonotonicClock();
@@ -40,6 +41,25 @@ internal sealed class ApplicationRuntime
             {
                 return await _registry.WaitForWorkAsync(token, workerIdle).ConfigureAwait(false);
             });
+        if (launch.InitialMessage)
+        {
+            Action? onIdle = null;
+            onIdle = () =>
+            {
+                if (Interlocked.Exchange(ref _acceptInitialMessage, 0) != 1) return;
+                worker.IdleQueue -= onIdle;
+                (dispatchOnUi ?? (action => action()))(() =>
+                {
+                    if (!_registry.IsShutdown) log.Write("All files processed.");
+                });
+            };
+            _scans.StartupScanCompleted += () =>
+            {
+                if (_registry.IsShutdown) return;
+                worker.IdleQueue += onIdle;
+                _registry.RequestQueueRecheck();
+            };
+        }
         _workerCompletion = ObserveWorkerAsync(worker.RunPersistentAsync(_cancellation.Token), _registry, _cancellation.Token, monitoringFailure);
 
         // RecursiveFileWatcher.Start enables notifications before it submits the startup scan.
@@ -51,13 +71,13 @@ internal sealed class ApplicationRuntime
         ILogSink log, Action<string> monitoringFailure, IObservationCommandQueue? commandQueue = null,
         Action<string>? startupBoundary = null, Action? workerIdle = null,
         Func<string, FileSystemWatcher>? watcherFactory = null, Action<RecursiveFileWatcher>? watcherStarted = null,
-        IWatcherErrorAdapter? watcherErrorAdapter = null)
+        IWatcherErrorAdapter? watcherErrorAdapter = null, Action<Action>? dispatchOnUi = null)
     {
         ArgumentNullException.ThrowIfNull(launch);
         ArgumentNullException.ThrowIfNull(configuration);
         ArgumentNullException.ThrowIfNull(log);
         ArgumentNullException.ThrowIfNull(monitoringFailure);
-        var runtime = new ApplicationRuntime(launch, configuration, log, monitoringFailure, commandQueue, startupBoundary, workerIdle, watcherFactory, watcherStarted, watcherErrorAdapter);
+        var runtime = new ApplicationRuntime(launch, configuration, log, monitoringFailure, commandQueue, startupBoundary, workerIdle, watcherFactory, watcherStarted, watcherErrorAdapter, dispatchOnUi);
         return new ShutdownActions(
             runtime._registry.BeginShutdown,
             runtime._watcher.Dispose,

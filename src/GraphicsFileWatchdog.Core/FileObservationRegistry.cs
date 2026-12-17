@@ -42,6 +42,7 @@ public sealed class FileObservationRegistry
     private readonly IMonotonicClock _monotonicClock;
     private long _revision;
     private bool _shutdown;
+    private bool _recheckRequested;
     private TaskCompletionSource<bool> _available = NewSignal();
 
     private static TaskCompletionSource<bool> NewSignal() => new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -70,6 +71,17 @@ public sealed class FileObservationRegistry
 
     public bool TryDequeue(out FileCommand? command) => _commands.TryDequeue(out command);
 
+    /// <summary>Requests that the consumer recheck an empty queue, including when it is already waiting.</summary>
+    public void RequestQueueRecheck()
+    {
+        lock (_publicationGate)
+        {
+            if (_shutdown) return;
+            _recheckRequested = true;
+            _available.TrySetResult(true);
+        }
+    }
+
     /// <summary>Waits until work is available or shutdown begins. The signal is level-triggered, not a dequeue permit.</summary>
     public async Task<bool> WaitForWorkAsync(CancellationToken cancellationToken, Action? waitingAtEmptyQueue = null)
     {
@@ -77,6 +89,11 @@ public sealed class FileObservationRegistry
         lock (_publicationGate)
         {
             if (_shutdown) return false;
+            if (_recheckRequested)
+            {
+                _recheckRequested = false;
+                return true;
+            }
             if (!_commands.IsEmpty) return true;
             _available = NewSignal();
             signal = _available.Task;

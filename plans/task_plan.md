@@ -1,5 +1,17 @@
 # Implementation and verification record
 
+## Initial queue-idle message
+
+Added the optional `-i` / `--initial-message` launch flag and a one-time best-effort `All files processed.` log notification after initial discovery and queue idleness, including empty trees. Failed conversions do not suppress it. The application version is now 1.0.3. See the operational guide for its limits.
+
+### Verification on 2026-12-17
+
+- The three documented Release/win-x64 application, Core test-project, and EtoSmoke test-project builds passed with zero warnings and errors.
+- The first full Core test run reported 226 passed and one failed out of 227; the failure details were not captured in the available output. A subsequent targeted test build failed because a Core test `ProcessStub.exe` process (PID 9832, `--hang`) held its output file. Its path and command line were inspected, and the fixture process was terminated. A later full Core run passed 228/228; that rerun does not establish a cause for the initial failure.
+- Targeted new-feature tests passed: 6/6 Core and 3/3 EtoSmoke.
+- Full EtoSmoke runs reported a failure in `Connected_runtime_and_real_window_process_late_inputs_then_close_at_true_idle(useButton: False)` with a `TaskCanceledException` during process shutdown; a second run reported the same failure. The available output did not include a final suite summary. No cause or fix is asserted.
+- Markdown preview/rendering validation was not run; there is no configured documentation build target.
+
 ## Current change: watched-root local converter configuration
 
 Implemented a startup-only `.gfwdog.json` configuration layer in the watched root. The local layer is parsed first. Unless `ignoreGlobals` is `true`, the required global `settings.json` is loaded and merged; local definitions replace matching global mappings case-insensitively, and local `null` values disable mappings. Empty local and merged mappings are permitted. Configuration errors prevent startup and retain the failing file path in diagnostics. Converter working directory and relative executable resolution remain based on the application directory.

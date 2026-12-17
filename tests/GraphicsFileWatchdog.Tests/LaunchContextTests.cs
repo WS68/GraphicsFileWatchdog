@@ -9,6 +9,23 @@ public sealed class LaunchContextTests : IDisposable
 
     public LaunchContextTests() => Directory.CreateDirectory(_root);
 
+    [Theory]
+    [InlineData("-i", false)]
+    [InlineData("--initial-message", false)]
+    [InlineData("-i", true)]
+    [InlineData("--initial-message", true)]
+    public void Initial_message_option_accepts_both_positions(string flag, bool afterPath)
+    {
+        var args = afterPath ? new[] { ".", flag } : new[] { flag, "." };
+        Assert.True(LaunchContext.TryCreate(args, _root, _root, out var context, out _));
+        Assert.True(context!.InitialMessage);
+        Assert.Equal(Path.GetFullPath(_root), context.WatchedRoot);
+        Assert.True(LaunchContext.TryCreate([flag], _root, _root, out context, out _));
+        Assert.True(context!.InitialMessage);
+        Assert.False(LaunchContext.TryCreate([flag, ".", "."], _root, _root, out _, out var error));
+        Assert.Equal(StartupDiagnosticCode.TooManyArguments, error!.Code);
+    }
+
     [Fact]
     public void Captures_independent_directories_and_resolves_relative_root_from_launch()
     {

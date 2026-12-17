@@ -19,6 +19,8 @@ public sealed class FileObservationWorker
     private readonly Func<CancellationToken, Task<bool>> _waitForWork;
     private readonly SemaphoreSlim _runGate = new(1, 1);
 
+    public event Action? IdleQueue;
+
     public FileObservationWorker(
         FileObservationRegistry registry,
         IMonotonicClock clock,
@@ -48,6 +50,7 @@ public sealed class FileObservationWorker
             {
                 if (!_registry.TryDequeue(out var command))
                 {
+                    IdleQueue?.Invoke();
                     if (!persistent || !await _waitForWork(cancellationToken).ConfigureAwait(false)) break;
                     continue;
                 }

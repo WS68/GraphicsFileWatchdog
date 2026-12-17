@@ -6,6 +6,41 @@ namespace GraphicsFileWatchdog.Tests;
 
 public sealed class FileObservationWorkerTests
 {
+    [Fact]
+    public async Task Idle_event_occurs_after_active_command_and_recheck_wakes_waiting_worker()
+    {
+        var clock = new FakeClock();
+        var registry = NewRegistry(clock);
+        registry.Register("C:\\watch\\input.x", DateTimeOffset.UtcNow);
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var idle = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var idleCount = 0;
+        var worker = new FileObservationWorker(registry, clock, new FakeDelay(clock), async (_, token) =>
+        {
+            entered.TrySetResult();
+            await release.Task.WaitAsync(token);
+        });
+        worker.IdleQueue += () => { Interlocked.Increment(ref idleCount); idle.TrySetResult(); };
+        using var cancellation = new CancellationTokenSource();
+        var running = worker.RunPersistentAsync(cancellation.Token);
+        await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal(0, Volatile.Read(ref idleCount));
+        release.TrySetResult();
+        await idle.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal(1, Volatile.Read(ref idleCount));
+        registry.RequestQueueRecheck();
+        await WaitUntilIdleAgain();
+        cancellation.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => running);
+
+        async Task WaitUntilIdleAgain()
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            while (Volatile.Read(ref idleCount) < 2) await Task.Delay(10, timeout.Token);
+        }
+    }
+
     [Theory]
     [InlineData("preserved")]
     [InlineData("regressing")]
