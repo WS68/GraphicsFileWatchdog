@@ -15,6 +15,75 @@ public sealed class EtoUiCollection;
 public sealed class MainWindowTests
 {
     [Fact]
+    public async Task Changes_and_adjacent_outputs_do_not_reconvert_other_inputs()
+    {
+        Assert.True(OperatingSystem.IsWindows());
+        var root = Path.Combine(Path.GetTempPath(), $"gfwdog-neighbours-{Guid.NewGuid():N}");
+        var watched = Directory.CreateDirectory(Path.Combine(root, "watched")).FullName;
+        var app = Directory.CreateDirectory(Path.Combine(root, "application")).FullName;
+        var tracking = Path.Combine(root, "tracking");
+        var stub = Path.Combine(AppContext.BaseDirectory, "ProcessStub.exe");
+        var settings = Path.Combine(app, "settings.json");
+        await File.WriteAllTextAsync(settings, System.Text.Json.JsonSerializer.Serialize(new
+        {
+            extensions = new { x = new { exe = stub, args = $"--tracked \"{tracking}\" 120 %f %d%n.out" } }
+        }));
+        var inputs = Enumerable.Range(0, 4).Select(i => Path.Combine(watched, $"input{i}.x")).ToArray();
+        foreach (var input in inputs) await File.WriteAllTextAsync(input, "initial");
+        var log = new RecordingLogSink();
+        ShutdownActions? actions = null;
+
+        async Task WaitForConversions(int count)
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+            while (log.ConvertedCount < count) await Task.Delay(20, timeout.Token);
+        }
+
+        try
+        {
+            actions = ApplicationRuntime.Start(new LaunchContext(root, app, watched),
+                ConverterConfiguration.LoadFile(settings), log, message => log.Write(message));
+            await WaitForConversions(4);
+            await Task.Delay(TimeSpan.FromSeconds(3));
+            var invocations = Path.Combine(tracking, "invocations.txt");
+            Assert.Equal(4, (await File.ReadAllLinesAsync(invocations)).Length);
+
+            await File.WriteAllTextAsync(inputs[0], "direct save");
+            await WaitForConversions(5);
+            await Task.Delay(TimeSpan.FromSeconds(3));
+            var direct = await File.ReadAllLinesAsync(invocations);
+            Assert.Equal(5, direct.Length);
+            Assert.Equal(Path.GetFullPath(inputs[0]), direct[4], ignoreCase: true);
+            Assert.Equal("direct save", await File.ReadAllTextAsync(Path.Combine(watched, "input0.out")));
+
+            var temporary = Path.Combine(watched, "temporary.tmp");
+            await File.WriteAllTextAsync(temporary, "replacement save");
+            File.Move(temporary, inputs[0], overwrite: true);
+            await WaitForConversions(6);
+            await Task.Delay(TimeSpan.FromSeconds(3));
+            var replaced = await File.ReadAllLinesAsync(invocations);
+            Assert.Equal(6, replaced.Length);
+            Assert.Equal(Path.GetFullPath(inputs[0]), replaced[5], ignoreCase: true);
+            Assert.Equal("replacement save", await File.ReadAllTextAsync(Path.Combine(watched, "input0.out")));
+        }
+        finally
+        {
+            if (actions is not null)
+            {
+                actions.BeginShutdown();
+                actions.StopWatcher();
+                await actions.StopScansAsync();
+                actions.CancelWorker();
+                actions.DiscardBacklog();
+                try { await actions.WorkerCompletion.WaitAsync(TimeSpan.FromSeconds(10)); }
+                catch (OperationCanceledException) { }
+                actions.StopLogDispatch();
+            }
+            if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task Production_runtime_integrates_file_lifecycle_move_in_and_recovery_with_real_converter()
     {
         Assert.True(OperatingSystem.IsWindows());

@@ -109,6 +109,7 @@ Whenever a new subtree begins being monitored, perform background recursive disc
 | --- | --- |
 | Existing file during startup | Register a conversion request just like a newly observed change. |
 | Created or changed file | Register when its extension matches. |
+| Changed existing directory | Do not schedule subtree discovery solely for a directory metadata change. |
 | Renamed file | Invalidate the old path; register the new path if mapped. Renaming to an unmapped extension only invalidates old work. |
 | Created or moved-in directory | Ensure ongoing recursive monitoring of the new subtree, including future descendants, and schedule background discovery of all existing mapped files for normal conversion queueing. Operating-system notifications alone do not guarantee events for its existing descendants. |
 | Renamed directory | Invalidate states under the old path and discover the new subtree. |
