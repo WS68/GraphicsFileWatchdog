@@ -37,15 +37,17 @@ public sealed class FileNotificationProcessor
             if (oldPath is null) throw new ArgumentNullException(nameof(oldPath));
             var previous = Normalize(oldPath);
             if (IsWithinRoot(previous)) _registry.RemovePathOrSubtree(previous);
-            if (IsWithinRoot(current)) ClassifyCurrent(current);
+            if (IsWithinRoot(current)) ClassifyCurrent(current, discoverDirectory: true);
             return;
         }
         if (!IsWithinRoot(current)) return;
         switch (kind)
         {
             case FileNotificationKind.Created:
+                ClassifyCurrent(current, discoverDirectory: true);
+                break;
             case FileNotificationKind.Changed:
-                ClassifyCurrent(current);
+                ClassifyCurrent(current, discoverDirectory: false);
                 break;
             case FileNotificationKind.Deleted:
                 _registry.RemovePathOrSubtree(current);
@@ -55,11 +57,11 @@ public sealed class FileNotificationProcessor
         }
     }
 
-    private void ClassifyCurrent(string path)
+    private void ClassifyCurrent(string path, bool discoverDirectory)
     {
         if (IsDirectory(path))
         {
-            if (GetDepth(path) <= MaximumDirectoryDepth)
+            if (discoverDirectory && GetDepth(path) <= MaximumDirectoryDepth)
                 _scans.RequestSubtreeScan(path);
             return;
         }

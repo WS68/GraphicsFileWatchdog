@@ -96,6 +96,63 @@ public sealed class FileNotificationProcessorTests
     }
 
     [Fact]
+    public async Task Changed_directory_does_not_request_subtree_discovery()
+    {
+        using var fixture = new Fixture();
+        var holdScan = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var producer = new ScanRequestProducer(async (_, _) =>
+        {
+            await holdScan.Task;
+            return new FileTreeScanResult([]);
+        }, fixture.Root);
+        var directory = Path.Combine(fixture.Root, "existing");
+        var processor = fixture.Processor(producer, directoryExists: _ => true);
+
+        try
+        {
+            processor.Process(FileNotificationKind.Changed, directory);
+
+            // A second request is accepted only if the notification did not already queue this subtree.
+            Assert.True(producer.RequestSubtreeScan(directory));
+            Assert.Empty(fixture.Registry.States);
+            Assert.False(fixture.Registry.TryDequeue(out _));
+        }
+        finally { holdScan.TrySetResult(); }
+    }
+
+    [Theory]
+    [InlineData(FileNotificationKind.Created)]
+    [InlineData(FileNotificationKind.Renamed)]
+    public async Task New_or_renamed_directory_requests_discovery(FileNotificationKind kind)
+    {
+        using var fixture = new Fixture();
+        var requested = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var producer = new ScanRequestProducer((path, _) =>
+        {
+            requested.TrySetResult(path);
+            return Task.FromResult(new FileTreeScanResult([]));
+        }, fixture.Root);
+        var directory = Path.Combine(fixture.Root, "new");
+        fixture.Processor(producer, directoryExists: _ => true).Process(kind, directory,
+            kind == FileNotificationKind.Renamed ? Path.Combine(fixture.Root, "old") : null);
+        Assert.Equal(Path.GetFullPath(directory), await requested.Task.WaitAsync(TimeSpan.FromSeconds(5)));
+    }
+
+    [Fact]
+    public void Changed_file_with_unchanged_timestamp_registers_new_revision()
+    {
+        using var fixture = new Fixture();
+        var path = Path.Combine(fixture.Root, "drawing.puml");
+        var processor = fixture.Processor(attributes: _ => FileAttributes.Normal, lastWrite: _ => fixture.Now.UtcDateTime);
+        processor.Process(FileNotificationKind.Created, path);
+        var first = fixture.Registry.States[Path.GetFullPath(path)];
+        processor.Process(FileNotificationKind.Changed, path);
+        var second = fixture.Registry.States[Path.GetFullPath(path)];
+        Assert.Equal(first.LastWriteUtc, second.LastWriteUtc);
+        Assert.True(second.Revision > first.Revision);
+    }
+
+    [Fact]
     public async Task Directory_notification_queues_subtree_discovery_without_traversal_and_preserves_depth_budget()
     {
         using var fixture = new Fixture();
