@@ -1,11 +1,13 @@
 using System.Diagnostics;
+using System.Runtime.InteropServices;
+using System.Text;
 
 namespace GraphicsFileWatchdog.Core;
 
 public sealed class WindowsProcessLauncher : IProcessLauncher
 {
     public Task<IProcessSession> LaunchAsync(string executable, string arguments, string workingDirectory,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, bool utf8Errors = false)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(executable);
         ArgumentNullException.ThrowIfNull(arguments);
@@ -20,6 +22,7 @@ public sealed class WindowsProcessLauncher : IProcessLauncher
             UseShellExecute = false,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
+            StandardErrorEncoding = GetErrorEncoding(utf8Errors),
             CreateNoWindow = true
         };
 
@@ -40,6 +43,16 @@ public sealed class WindowsProcessLauncher : IProcessLauncher
             throw new ProcessLaunchException(executable, exception.Message, exception);
         }
     }
+
+    private static Encoding GetErrorEncoding(bool utf8Errors)
+    {
+        if (utf8Errors) return Encoding.UTF8;
+        Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+        return OperatingSystem.IsWindows() ? Encoding.GetEncoding((int)GetACP()) : Encoding.UTF8;
+    }
+
+    [DllImport("kernel32.dll")]
+    private static extern uint GetACP();
 }
 
 public sealed class WindowsProcessSession(Process process) : IProcessSession

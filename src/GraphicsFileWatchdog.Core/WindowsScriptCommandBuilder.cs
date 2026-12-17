@@ -12,6 +12,6 @@ public static class WindowsScriptCommandBuilder
             : " " + scriptCommand.Arguments;
         return new PreparedProcessCommand(
             "cmd.exe",
-            $"/d /s /c \"\"{scriptCommand.Executable}\"{scriptArguments}\"");
+            $"/d /s /c \"\"{scriptCommand.Executable}\"{scriptArguments}\"", scriptCommand.Utf8Errors);
     }
 }

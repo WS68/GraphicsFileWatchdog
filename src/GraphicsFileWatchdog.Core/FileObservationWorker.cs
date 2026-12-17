@@ -164,8 +164,13 @@ public sealed class FileCommandProcessor
 
         try
         {
-            var exitCode = await _runner.RunAsync(prepared.Executable, prepared.Arguments, _applicationDirectory, cancellationToken).ConfigureAwait(false);
-            _log.Write(exitCode == 0 ? "Converted" : $"Failed {exitCode}");
+            var processResult = await _runner.RunAsync(prepared.Executable, prepared.Arguments, _applicationDirectory, cancellationToken, prepared.Utf8Errors).ConfigureAwait(false);
+            _log.Write(processResult.ExitCode == 0 ? "Converted" : $"Failed {processResult.ExitCode}");
+            if (processResult.ExitCode != 0)
+            {
+                if (processResult.StandardError.Length != 0) _log.Write(processResult.StandardError.TrimEnd('\r', '\n'));
+                if (processResult.ErrorTruncated) _log.Write("Converter standard error was truncated.");
+            }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
         catch (ProcessTerminationException exception)

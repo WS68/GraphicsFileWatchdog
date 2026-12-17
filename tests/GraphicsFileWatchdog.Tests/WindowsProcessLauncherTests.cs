@@ -1,4 +1,6 @@
 using System.Diagnostics;
+using System.Runtime.InteropServices;
+using System.Text;
 using System.Text.Json;
 using GraphicsFileWatchdog.Core;
 using Xunit;
@@ -7,6 +9,35 @@ namespace GraphicsFileWatchdog.Tests;
 
 public sealed class WindowsProcessLauncherTests
 {
+    [DllImport("kernel32.dll")]
+    private static extern uint GetACP();
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Runner_decodes_selected_error_encoding(bool utf8)
+    {
+        Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+        var encoding = utf8 ? Encoding.UTF8 : Encoding.GetEncoding((int)GetACP());
+        var expected = encoding.GetString(encoding.GetBytes("Ошибка: тест\nsecond 世界\n"));
+        var runner = new WindowsProcessRunner(new WindowsProcessLauncher());
+        var result = await runner.RunAsync(Path.Combine(AppContext.BaseDirectory, "ProcessStub.exe"),
+            $"--error-text {encoding.CodePage} 7", AppContext.BaseDirectory, CancellationToken.None, utf8);
+        Assert.Equal(7, result.ExitCode);
+        Assert.Equal(expected, result.StandardError);
+        Assert.False(result.ErrorTruncated);
+    }
+
+    [Fact]
+    public async Task Runner_does_not_split_surrogate_pair_at_capture_limit()
+    {
+        var runner = new WindowsProcessRunner(new WindowsProcessLauncher());
+        var result = await runner.RunAsync(Path.Combine(AppContext.BaseDirectory, "ProcessStub.exe"),
+            "--error-boundary", AppContext.BaseDirectory, CancellationToken.None, true);
+        Assert.True(result.ErrorTruncated);
+        Assert.Equal(new string('a', WindowsProcessRunner.MaximumErrorCharacters - 1), result.StandardError);
+    }
+
     [Fact]
     public async Task Launches_stub_with_prepared_argument_string_and_application_working_directory()
     {
@@ -51,7 +82,7 @@ public sealed class WindowsProcessLauncherTests
             var arguments = $"\"{inputPath}\" \"{outputPath}\" --record-invocation {exitCode}";
             var runner = new WindowsProcessRunner(new WindowsProcessLauncher());
 
-            Assert.Equal(exitCode, await runner.RunAsync(stubPath, arguments, applicationDirectory, CancellationToken.None));
+            Assert.Equal(exitCode, (await runner.RunAsync(stubPath, arguments, applicationDirectory, CancellationToken.None)).ExitCode);
 
             var captured = JsonSerializer.Deserialize<CapturedInvocation>(await File.ReadAllTextAsync(
                 Path.Combine(applicationDirectory, "captured.json")));
@@ -116,7 +147,9 @@ public sealed class WindowsProcessLauncherTests
         var runner = new WindowsProcessRunner(launcher);
         var result = await runner.RunAsync(Path.Combine(AppContext.BaseDirectory, "ProcessStub.exe"),
             $"--streams {exitCode}", AppContext.BaseDirectory, CancellationToken.None);
-        Assert.Equal(exitCode, result);
+        Assert.Equal(exitCode, result.ExitCode);
+        Assert.Equal(WindowsProcessRunner.MaximumErrorCharacters, result.StandardError.Length);
+        Assert.True(result.ErrorTruncated);
     }
 
     [Fact]
@@ -195,7 +228,7 @@ public sealed class WindowsProcessLauncherTests
     private sealed class FixedSessionLauncher(IProcessSession session) : IProcessLauncher
     {
         public Task<IProcessSession> LaunchAsync(string executable, string arguments, string workingDirectory,
-            CancellationToken cancellationToken) => Task.FromResult(session);
+            CancellationToken cancellationToken, bool utf8Errors = false) => Task.FromResult(session);
     }
 
     private sealed class FailingStopSession(Process process) : IProcessSession

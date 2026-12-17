@@ -14,7 +14,7 @@ public sealed record ParsedArgumentTemplate(IReadOnlyList<ArgumentTemplateToken>
 
 public sealed record ArgumentExpansionContext(string InputPath, string LaunchDirectory);
 
-public sealed record PreparedProcessCommand(string Executable, string Arguments);
+public sealed record PreparedProcessCommand(string Executable, string Arguments, bool Utf8Errors = false);
 
 public sealed class ArgumentTemplateException : Exception
 {
@@ -192,7 +192,7 @@ public static class ArgumentTemplateParser
         if (!Path.IsPathRooted(executable) && !string.IsNullOrEmpty(Path.GetDirectoryName(executable)))
             executable = Path.GetFullPath(Path.Combine(applicationDirectory, executable));
 
-        return new PreparedProcessCommand(executable, string.Join(" ", serialized));
+        return new PreparedProcessCommand(executable, string.Join(" ", serialized), converter.Utf8Errors);
     }
 
     private static string SerializeArgument(string value, bool isFileArgument)
