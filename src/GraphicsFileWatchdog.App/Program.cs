@@ -68,6 +68,8 @@ internal sealed class MainWindow : Form
     internal const int DefaultClientHeight = 450;
     private readonly TextArea _logArea;
     private readonly Label _errorIndicator;
+    private readonly Label _versionLabel;
+    private readonly TableLayout _bottomRow;
     private readonly TimestampedLog _log;
     private readonly ShutdownCoordinator _shutdown;
     private readonly Action<Action> _dispatchOnUi;
@@ -80,6 +82,18 @@ internal sealed class MainWindow : Form
     internal Button ClearButton { get; }
     internal Button CloseButton { get; }
     internal Label ErrorIndicator => _errorIndicator;
+    internal Label VersionLabel => _versionLabel;
+    internal TableLayout BottomRow => _bottomRow;
+    internal static string ApplicationVersion
+    {
+        get
+        {
+            var version = typeof(MainWindow).Assembly.GetName().Version;
+            return version is null
+                ? "0.0.1"
+                : $"{version.Major}.{version.Minor}.{version.Build}";
+        }
+    }
 
     public MainWindow(TimestampedLog log, LaunchContext? launch, StartupDiagnostic? diagnostic,
         Action<Action> dispatchOnUi, Action quit, Action<Exception>? reportShutdownFailure = null,
@@ -99,7 +113,8 @@ internal sealed class MainWindow : Form
             Wrap = false,
             Font = new Font(FontFamilies.Monospace, 10)
         };
-        _errorIndicator = new Label { Text = diagnostic?.Message ?? string.Empty, Visible = diagnostic is not null };
+        _errorIndicator = new Label { Text = diagnostic?.Message ?? string.Empty, Visible = diagnostic is not null, Wrap = WrapMode.None };
+        _versionLabel = new Label { Text = ApplicationVersion, TextAlignment = TextAlignment.Center, Wrap = WrapMode.None };
 
         ClearButton = new Button { Text = "Очистить" };
         ClearButton.Click += (_, _) =>
@@ -109,6 +124,34 @@ internal sealed class MainWindow : Form
         };
         CloseButton = new Button { Text = "Закрыть" };
         CloseButton.Click += (_, _) => BeginShutdown();
+        var errorArea = new TableLayout
+        {
+            Rows =
+            {
+                new TableRow(
+                    new TableCell(ClearButton, false),
+                    new TableCell(_errorIndicator, true))
+            }
+        };
+        var closeArea = new TableLayout
+        {
+            Rows =
+            {
+                new TableRow(
+                    new TableCell(new Panel(), true),
+                    new TableCell(CloseButton, false))
+            }
+        };
+        _bottomRow = new TableLayout
+        {
+            Rows =
+            {
+                new TableRow(
+                    new TableCell(errorArea, true),
+                    new TableCell(_versionLabel, false),
+                    new TableCell(closeArea, true))
+            }
+        };
         Content = new TableLayout
         {
             Padding = new Padding(10),
@@ -116,20 +159,10 @@ internal sealed class MainWindow : Form
             Rows =
             {
                 new TableRow(new TableCell(_logArea, true)) { ScaleHeight = true },
-                new TableRow(new TableCell(new TableLayout
-                {
-                    Rows =
-                    {
-                        new TableRow(
-                            new TableCell(ClearButton, false),
-                            new TableCell(_errorIndicator, true),
-                            new TableCell(CloseButton, false))
-                    }
-                }, true))
+                new TableRow(new TableCell(_bottomRow, true))
             }
         };
-
-        log.Changed += OnLogChanged;
+        _log.Changed += OnLogChanged;
         Closing += (_, e) =>
         {
             if (_allowClose) return;

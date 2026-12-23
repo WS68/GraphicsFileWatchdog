@@ -11,6 +11,7 @@ Run `gfwdog.exe` with zero or one positional directory argument:
 - With no argument, the watched root is the process launch/working directory captured at startup.
 - With one argument, that directory is resolved against the captured launch directory. Quote it according to normal Windows command-line rules if its path contains spaces.
 - Additional positional arguments, an invalid or inaccessible root, or startup configuration errors are reported in the application window; monitoring does not start after a root/configuration startup failure.
+- The application version number is displayed at the bottom center of the main window.
 
 The optional `-i` or `--initial-message` flag may appear before or after the directory. After initial discovery completes and the command worker observes an empty queue, the log reports `All files processed.` once, including for an empty initial directory. This is a best-effort idle notification, not a guarantee that every conversion succeeded or that no later changes will occur. Rare races may prevent the notification.
 
