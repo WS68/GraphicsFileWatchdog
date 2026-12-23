@@ -803,23 +803,45 @@ public sealed class MainWindowTests
                         Assert.False(layout.Rows[1].ScaleHeight);
                         Assert.Same(window.LogArea, layout.Rows[0].Cells[0].Control);
                         var bottom = Assert.IsType<TableLayout>(layout.Rows[1].Cells[0].Control);
+                        Assert.Same(bottom, window.BottomRow);
                         Assert.Single(bottom.Rows);
-                        Assert.Same(bottom, window.CloseButton.Parent);
                         Assert.Equal(3, bottom.Rows[0].Cells.Count);
-                        Assert.Same(window.ClearButton, bottom.Rows[0].Cells[0].Control);
-                        Assert.False(bottom.Rows[0].Cells[0].ScaleWidth);
+                        Assert.True(bottom.Rows[0].Cells[0].ScaleWidth);
+                        Assert.False(bottom.Rows[0].Cells[1].ScaleWidth);
+                        Assert.Same(window.VersionLabel, bottom.Rows[0].Cells[1].Control);
+                        Assert.True(bottom.Rows[0].Cells[2].ScaleWidth);
+                        var errorArea = Assert.IsType<TableLayout>(window.ErrorIndicator.Parent);
+                        var closeArea = Assert.IsType<TableLayout>(window.CloseButton.Parent);
+                        Assert.Same(errorArea, bottom.Rows[0].Cells[0].Control);
+                        Assert.Same(closeArea, bottom.Rows[0].Cells[2].Control);
+                        Assert.Same(window.ClearButton, errorArea.Rows[0].Cells[0].Control);
+                        Assert.Same(window.ErrorIndicator, errorArea.Rows[0].Cells[1].Control);
+                        Assert.Same(window.CloseButton, closeArea.Rows[0].Cells[1].Control);
                         Assert.Equal("Очистить", window.ClearButton.Text);
-                        Assert.Same(window.ErrorIndicator, bottom.Rows[0].Cells[1].Control);
-                        Assert.True(bottom.Rows[0].Cells[1].ScaleWidth);
-                        Assert.Same(window.CloseButton, bottom.Rows[0].Cells[2].Control);
-                        Assert.False(bottom.Rows[0].Cells[2].ScaleWidth);
                         Assert.Equal("Закрыть", window.CloseButton.Text);
+                        Assert.Equal("1.0.6", window.VersionLabel.Text);
+                        Assert.Equal(MainWindow.ApplicationVersion, window.VersionLabel.Text);
+                        Assert.Equal(new Size(MainWindow.DefaultClientWidth, MainWindow.DefaultClientHeight),
+                            window.ClientSize);
                         using var monospace = new Font(FontFamilies.Monospace, 10);
                         Assert.Equal(monospace.FamilyName, window.LogArea.Font.FamilyName);
                         Assert.Equal(10f, window.LogArea.Font.Size);
                         Assert.True(window.LogArea.ReadOnly);
                         Assert.False(window.LogArea.Wrap);
 
+                        void AssertVersionCentered(string phase)
+                        {
+                            var versionCenter = bottom.Bounds.Left + window.VersionLabel.Bounds.Left +
+                                window.VersionLabel.Width / 2;
+                            var clientCenter = window.ClientSize.Width / 2;
+                            Assert.True(Math.Abs(versionCenter - clientCenter) <= 1,
+                                $"Version is not centered {phase}: clientCenter={clientCenter}; " +
+                                $"versionCenter={versionCenter}; version={window.VersionLabel.Bounds}; " +
+                                $"bottom={bottom.Bounds}; clear={window.ClearButton.Bounds}; " +
+                                $"error={window.ErrorIndicator.Bounds}; close={window.CloseButton.Bounds}.");
+                        }
+
+                        AssertVersionCentered("initially");
                         var initialLogHeight = window.LogArea.Height;
                         var initialLogWidth = window.LogArea.Width;
                         var initialBottomHeight = bottom.Height;
@@ -831,16 +853,33 @@ public sealed class MainWindowTests
                         Assert.True(window.LogArea.Width > initialLogWidth,
                             "Resize did not expand the log area horizontally.");
                         Assert.Equal(initialBottomHeight, bottom.Height);
-                        Assert.True(window.ClearButton.Bounds.Left <= 2,
+                        var clearLeft = errorArea.Bounds.Left + window.ClearButton.Bounds.Left;
+                        Assert.True(clearLeft <= 2,
                             $"Clear button is not aligned to the left side: {window.ClearButton.Bounds}.");
-                        Assert.True(window.CloseButton.Bounds.Right <= bottom.Width,
+                        var closeRight = closeArea.Bounds.Left + window.CloseButton.Bounds.Right;
+                        Assert.True(closeRight <= bottom.Width,
                             $"Close button extends outside the bottom row: bottom={bottom.Bounds}; " +
-                            $"button={window.CloseButton.Bounds}; location={window.CloseButton.Location}; " +
-                            $"width={bottom.Width}; cells={bottom.Rows[0].Cells.Count}.");
-                        Assert.True(window.CloseButton.Bounds.Right >= bottom.Width - 2,
+                            $"closeArea={closeArea.Bounds}; button={window.CloseButton.Bounds}; " +
+                            $"width={bottom.Width}.");
+                        Assert.True(closeRight >= bottom.Width - 2,
                             $"Close button is not aligned to the right side of the bottom row: " +
-                            $"bottom={bottom.Bounds}; button={window.CloseButton.Bounds}; " +
-                            $"location={window.CloseButton.Location}; width={bottom.Width}; cells={bottom.Rows[0].Cells.Count}.");
+                            $"bottom={bottom.Bounds}; closeArea={closeArea.Bounds}; " +
+                            $"button={window.CloseButton.Bounds}; width={bottom.Width}.");
+                        AssertVersionCentered("after resize");
+
+                        var longDiagnostic = "monitoring failure: " + new string('x', 400);
+                        window.ReportMonitoringFailure(longDiagnostic);
+                        await Task.Delay(100);
+                        Assert.True(window.ErrorIndicator.Visible);
+                        Assert.Equal(longDiagnostic, window.ErrorIndicator.Text);
+                        AssertVersionCentered("with a long diagnostic");
+                        var errorRight = errorArea.Bounds.Left + window.ErrorIndicator.Bounds.Right;
+                        var versionLeft = bottom.Bounds.Left + window.VersionLabel.Bounds.Left;
+                        Assert.True(errorRight <= versionLeft,
+                            $"The error indicator overlaps the version: errorArea={errorArea.Bounds}; " +
+                            $"error={window.ErrorIndicator.Bounds}; version={window.VersionLabel.Bounds}; " +
+                            $"bottom={bottom.Bounds}.");
+                        Assert.Equal(initialBottomHeight, bottom.Height);
 
                         log.Write("layout-smoke-line-1\nlayout-smoke-line-2");
                         await Task.Delay(100);
