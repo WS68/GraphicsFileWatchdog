@@ -1,6 +1,11 @@
 <Solution>
+  <Folder Name="/src/" />
   <Folder Name="/tests/">
+    <Project Path="tests/GraphicsFileWatchdog.Tests/GraphicsFileWatchdog.Tests.csproj" />
     <Project Path="tests/ProcessStub/ProcessStub.csproj" />
+  </Folder>
+  <Folder Name="/tests/EtoSmoke/">
+    <Project Path="tests/EtoSmoke/GraphicsFileWatchdog.EtoSmoke.csproj" />
   </Folder>
   <Project Path="src/GraphicsFileWatchdog.App/GraphicsFileWatchdog.App.csproj" />
   <Project Path="src/GraphicsFileWatchdog.Core/GraphicsFileWatchdog.Core.csproj" />

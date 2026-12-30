@@ -3,6 +3,7 @@ namespace GraphicsFileWatchdog.Core;
 public enum StartupDiagnosticCode
 {
     TooManyArguments,
+    UnsupportedOption,
     InvalidLaunchDirectory,
     InvalidApplicationDirectory,
     InvalidWatchedRoot,
@@ -13,8 +14,6 @@ public sealed record StartupDiagnostic(StartupDiagnosticCode Code, string Messag
 
 public sealed record LaunchContext(string LaunchDirectory, string ApplicationDirectory, string WatchedRoot)
 {
-    public bool InitialMessage { get; init; }
-
     public static bool TryCreate(
         string[] arguments,
         string launchDirectory,
@@ -37,17 +36,24 @@ public sealed record LaunchContext(string LaunchDirectory, string ApplicationDir
         context = null;
         diagnostic = null;
 
-        var initialMessage = arguments.Any(argument => argument is "-i" or "--initial-message");
-        var positional = arguments.Where(argument => argument is not "-i" and not "--initial-message").ToArray();
-        if (positional.Length > 1)
+        var removedOption = arguments.FirstOrDefault(argument => argument is "-i" or "--initial-message");
+        if (removedOption is not null)
+        {
+            diagnostic = new(StartupDiagnosticCode.UnsupportedOption,
+                $"The '{removedOption}' option has been removed; the 'All files processed.' notification is always enabled. Run with zero or one directory argument.",
+                removedOption);
+            return false;
+        }
+
+        if (arguments.Length > 1)
         {
             diagnostic = new(StartupDiagnosticCode.TooManyArguments, "Expected zero or one watched-root argument.");
             return false;
         }
 
-        if (positional.Length == 1 && string.IsNullOrWhiteSpace(positional[0]))
+        if (arguments.Length == 1 && string.IsNullOrWhiteSpace(arguments[0]))
         {
-            diagnostic = new(StartupDiagnosticCode.InvalidWatchedRoot, "The watched-root argument cannot be empty.", positional[0]);
+            diagnostic = new(StartupDiagnosticCode.InvalidWatchedRoot, "The watched-root argument cannot be empty.", arguments[0]);
             return false;
         }
 
@@ -66,7 +72,7 @@ public sealed record LaunchContext(string LaunchDirectory, string ApplicationDir
         string root;
         try
         {
-            root = Path.GetFullPath(positional.Length == 0 ? launch : positional[0], launch);
+            root = Path.GetFullPath(arguments.Length == 0 ? launch : arguments[0], launch);
             if (!Directory.Exists(root))
                 throw new DirectoryNotFoundException("The watched root does not exist or is not a directory.");
 
@@ -74,11 +80,11 @@ public sealed record LaunchContext(string LaunchDirectory, string ApplicationDir
         }
         catch (Exception exception) when (exception is ArgumentException or IOException or UnauthorizedAccessException or NotSupportedException or System.Security.SecurityException)
         {
-            diagnostic = new(StartupDiagnosticCode.InvalidWatchedRoot, $"The watched root is invalid or inaccessible: {exception.Message}", positional.Length == 0 ? launch : positional[0]);
+            diagnostic = new(StartupDiagnosticCode.InvalidWatchedRoot, $"The watched root is invalid or inaccessible: {exception.Message}", arguments.Length == 0 ? launch : arguments[0]);
             return false;
         }
 
-        context = new(launch, application, Path.TrimEndingDirectorySeparator(root)) { InitialMessage = initialMessage };
+        context = new(launch, application, Path.TrimEndingDirectorySeparator(root));
         diagnostic = null;
         return true;
     }

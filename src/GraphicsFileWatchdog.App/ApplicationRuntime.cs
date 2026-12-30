@@ -41,25 +41,22 @@ internal sealed class ApplicationRuntime
             {
                 return await _registry.WaitForWorkAsync(token, workerIdle).ConfigureAwait(false);
             });
-        if (launch.InitialMessage)
+        Action? onIdle = null;
+        onIdle = () =>
         {
-            Action? onIdle = null;
-            onIdle = () =>
+            if (Interlocked.Exchange(ref _acceptInitialMessage, 0) != 1) return;
+            worker.IdleQueue -= onIdle;
+            (dispatchOnUi ?? (action => action()))(() =>
             {
-                if (Interlocked.Exchange(ref _acceptInitialMessage, 0) != 1) return;
-                worker.IdleQueue -= onIdle;
-                (dispatchOnUi ?? (action => action()))(() =>
-                {
-                    if (!_registry.IsShutdown) log.Write("All files processed.");
-                });
-            };
-            _scans.StartupScanCompleted += () =>
-            {
-                if (_registry.IsShutdown) return;
-                worker.IdleQueue += onIdle;
-                _registry.RequestQueueRecheck();
-            };
-        }
+                if (!_registry.IsShutdown) log.Write("All files processed.");
+            });
+        };
+        _scans.StartupScanCompleted += () =>
+        {
+            if (_registry.IsShutdown) return;
+            worker.IdleQueue += onIdle;
+            _registry.RequestQueueRecheck();
+        };
         _workerCompletion = ObserveWorkerAsync(worker.RunPersistentAsync(_cancellation.Token), _registry, _cancellation.Token, monitoringFailure);
 
         // RecursiveFileWatcher.Start enables notifications before it submits the startup scan.
