@@ -700,12 +700,9 @@ public sealed class MainWindowTests
         Assert.Equal(0, watcherStarts);
         Assert.Equal(0, converterStarts);
 
-        var valid = StartupComposition.Prepare([watched], launch, app,
-            (path, _) =>
-            {
-                File.WriteAllText(Path.Combine(path, "settings.json"), "{\"extensions\":{\"x\":{\"exe\":\"converter\",\"args\":\"%f\"}}}");
-                return ConverterConfiguration.Load(path);
-            });
+        var valid = StartupComposition.Prepare([watched], launch, app);
+        File.WriteAllText(Path.Combine(app, "settings.json"), "{\"extensions\":{\"x\":{\"exe\":\"converter\",\"args\":\"%f\"}}}");
+        valid = StartupComposition.Prepare([watched], launch, app);
         Assert.True(valid.IsValid);
         Assert.True(StartupComposition.TryStart(valid, InstrumentedStart));
         Assert.Equal(launch, valid.Launch!.LaunchDirectory);
@@ -729,8 +726,7 @@ public sealed class MainWindowTests
 
         try
         {
-            var preparation = StartupComposition.Prepare([watched], launch, app,
-                ConverterConfiguration.Load);
+            var preparation = StartupComposition.Prepare([watched], launch, app);
 
             Assert.True(preparation.IsValid, preparation.Diagnostic?.Message);
             Assert.Equal("watched", preparation.Configuration!.Converters["x"].Executable);

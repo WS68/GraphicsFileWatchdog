@@ -83,7 +83,7 @@ public sealed class FileCommandProcessor
     private readonly IFileSystem _fileSystem;
     private readonly IExclusiveFileProbe _probe;
     private readonly IProcessRunner _runner;
-    private readonly ConverterConfiguration _configuration;
+    private readonly IConverterConfigurationProvider _configuration;
     private readonly string _launchDirectory;
     private readonly string _applicationDirectory;
     private readonly ILogSink _log;
@@ -91,6 +91,15 @@ public sealed class FileCommandProcessor
 
     public FileCommandProcessor(FileObservationRegistry registry, IFileSystem fileSystem, IExclusiveFileProbe probe,
         IProcessRunner runner, ConverterConfiguration configuration, string launchDirectory,
+        string applicationDirectory, ILogSink log)
+        : this(registry, fileSystem, probe, runner,
+            new FixedConverterConfigurationProvider(configuration ?? throw new ArgumentNullException(nameof(configuration))),
+            launchDirectory, applicationDirectory, log)
+    {
+    }
+
+    public FileCommandProcessor(FileObservationRegistry registry, IFileSystem fileSystem, IExclusiveFileProbe probe,
+        IProcessRunner runner, IConverterConfigurationProvider configuration, string launchDirectory,
         string applicationDirectory, ILogSink log)
     {
         _registry = registry ?? throw new ArgumentNullException(nameof(registry));
@@ -112,11 +121,13 @@ public sealed class FileCommandProcessor
             _registry.TryRemove(command.Path, command.Revision);
             return;
         }
-        if (!_configuration.TryGetConverterForFile(command.Path, out _))
+        if (!_configuration.TryResolveForFile(command.Path, out var configuration) || configuration is null ||
+            !configuration.TryGetConverterForFile(command.Path, out _))
         {
             _registry.TryRemove(command.Path, command.Revision);
             return;
         }
+        var converterConfiguration = configuration;
 
         var result = _probe.Probe(command.Path);
         if (result == ExclusiveProbeResult.Missing)
@@ -149,7 +160,7 @@ public sealed class FileCommandProcessor
         PreparedProcessCommand prepared;
         try
         {
-            prepared = _configuration.PrepareProcessForFile(command.Path, _launchDirectory, _applicationDirectory);
+            prepared = converterConfiguration.PrepareProcessForFile(command.Path, _launchDirectory, _applicationDirectory);
             var extension = Path.GetExtension(prepared.Executable);
             if (extension.Equals(".cmd", StringComparison.OrdinalIgnoreCase) ||
                 extension.Equals(".bat", StringComparison.OrdinalIgnoreCase))

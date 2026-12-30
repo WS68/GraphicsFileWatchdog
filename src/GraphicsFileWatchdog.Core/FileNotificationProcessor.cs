@@ -7,7 +7,7 @@ public sealed class FileNotificationProcessor
 {
     private const int MaximumDirectoryDepth = 15;
     private readonly string _root;
-    private readonly ConverterConfiguration _configuration;
+    private readonly IConverterConfigurationProvider _configuration;
     private readonly FileObservationRegistry _registry;
     private readonly ScanRequestProducer _scans;
     private readonly IClock _clock;
@@ -16,6 +16,14 @@ public sealed class FileNotificationProcessor
     private readonly Func<string, DateTime> _lastWriteTimeUtc;
 
     public FileNotificationProcessor(string root, ConverterConfiguration configuration, FileObservationRegistry registry,
+        ScanRequestProducer scans, IClock clock, Func<string, bool>? directoryExists = null,
+        Func<string, DateTime>? lastWriteTimeUtc = null, Func<string, FileAttributes>? attributes = null)
+        : this(root, new FixedConverterConfigurationProvider(configuration ?? throw new ArgumentNullException(nameof(configuration))),
+            registry, scans, clock, directoryExists, lastWriteTimeUtc, attributes)
+    {
+    }
+
+    public FileNotificationProcessor(string root, IConverterConfigurationProvider configuration, FileObservationRegistry registry,
         ScanRequestProducer scans, IClock clock, Func<string, bool>? directoryExists = null,
         Func<string, DateTime>? lastWriteTimeUtc = null, Func<string, FileAttributes>? attributes = null)
     {
@@ -65,9 +73,11 @@ public sealed class FileNotificationProcessor
                 _scans.RequestSubtreeScan(path);
             return;
         }
+        if (LocalConfigurationPath.IsConfigurationFile(path)) return;
         // A file's component count is one greater than its containing directory's depth.
         if (GetDepth(path) > MaximumDirectoryDepth + 1) return;
-        if (!_configuration.TryGetConverterForFile(path, out _)) return;
+        if (!_configuration.TryResolveForFile(path, out var configuration) || configuration is null ||
+            !configuration.TryGetConverterForFile(path, out _)) return;
         try
         {
             var attributes = _attributes(path);

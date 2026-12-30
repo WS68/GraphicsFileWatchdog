@@ -17,16 +17,21 @@ internal sealed class ApplicationRuntime
         Action<string> monitoringFailure, IObservationCommandQueue? commandQueue = null,
         Action<string>? startupBoundary = null, Action? workerIdle = null,
         Func<string, FileSystemWatcher>? watcherFactory = null, Action<RecursiveFileWatcher>? watcherStarted = null,
-        IWatcherErrorAdapter? watcherErrorAdapter = null, Action<Action>? dispatchOnUi = null)
+        IWatcherErrorAdapter? watcherErrorAdapter = null, Action<Action>? dispatchOnUi = null,
+        IConverterConfigurationProvider? configurationProvider = null)
     {
         var clock = new SystemClock();
         var monotonic = new StopwatchMonotonicClock();
+        var provider = configurationProvider ??
+            new FixedConverterConfigurationProvider(configuration ?? throw new ArgumentNullException(nameof(configuration)));
+        if (provider is ConverterConfigurationResolver resolver)
+            resolver.SetDiagnostic(log.Write);
         _registry = commandQueue is null
             ? new FileObservationRegistry(clock, monotonic)
             : new FileObservationRegistry(clock, monotonic, null, commandQueue);
-        var scanner = new FileTreeScanner(launch.WatchedRoot, configuration, _registry);
+        var scanner = new FileTreeScanner(launch.WatchedRoot, provider, _registry, diagnostic: log.Write);
         _scans = new ScanRequestProducer(scanner, launch.WatchedRoot, _cancellation.Token);
-        var notifications = new FileNotificationProcessor(launch.WatchedRoot, configuration, _registry, _scans, clock);
+        var notifications = new FileNotificationProcessor(launch.WatchedRoot, provider, _registry, _scans, clock);
         _watcher = new RecursiveFileWatcher(launch.WatchedRoot, notifications, _scans, log.Write,
             startupBoundary is null ? null : () => startupBoundary("notifications-enabled"),
             startupBoundary is null ? null : () => startupBoundary("startup-scan-requested"), watcherFactory,
@@ -34,7 +39,7 @@ internal sealed class ApplicationRuntime
         _watcher.MonitoringFailed += monitoringFailure;
 
         var processor = new FileCommandProcessor(_registry, new PhysicalFileSystem(), new ExclusiveFileProbe(),
-            new WindowsProcessRunner(new WindowsProcessLauncher()), configuration,
+            new WindowsProcessRunner(new WindowsProcessLauncher()), provider,
             launch.LaunchDirectory, launch.ApplicationDirectory, log);
         var worker = new FileObservationWorker(_registry, monotonic, new SystemMonotonicDelay(), processor.HandleAsync,
             async token =>
@@ -68,13 +73,14 @@ internal sealed class ApplicationRuntime
         ILogSink log, Action<string> monitoringFailure, IObservationCommandQueue? commandQueue = null,
         Action<string>? startupBoundary = null, Action? workerIdle = null,
         Func<string, FileSystemWatcher>? watcherFactory = null, Action<RecursiveFileWatcher>? watcherStarted = null,
-        IWatcherErrorAdapter? watcherErrorAdapter = null, Action<Action>? dispatchOnUi = null)
+        IWatcherErrorAdapter? watcherErrorAdapter = null, Action<Action>? dispatchOnUi = null,
+        IConverterConfigurationProvider? configurationProvider = null)
     {
         ArgumentNullException.ThrowIfNull(launch);
         ArgumentNullException.ThrowIfNull(configuration);
         ArgumentNullException.ThrowIfNull(log);
         ArgumentNullException.ThrowIfNull(monitoringFailure);
-        var runtime = new ApplicationRuntime(launch, configuration, log, monitoringFailure, commandQueue, startupBoundary, workerIdle, watcherFactory, watcherStarted, watcherErrorAdapter, dispatchOnUi);
+        var runtime = new ApplicationRuntime(launch, configuration, log, monitoringFailure, commandQueue, startupBoundary, workerIdle, watcherFactory, watcherStarted, watcherErrorAdapter, dispatchOnUi, configurationProvider);
         return new ShutdownActions(
             runtime._registry.BeginShutdown,
             runtime._watcher.Dispose,

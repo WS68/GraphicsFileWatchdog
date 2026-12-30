@@ -2,7 +2,7 @@
 
 ## Configuration file
 
-Put `settings.json` beside `gfwdog.exe`. Optionally, put `.gfwdog.json` in the watched root. At startup the application reads the local file first, then merges it with the global file unless local `ignoreGlobals` is `true`. Edits require a restart. A missing required, unreadable, or invalid configuration prevents monitoring. Both files use strict UTF-8 JSON without a BOM: property names are double-quoted, comments and trailing commas are invalid, and duplicate or unknown properties are rejected. JSON escaping is distinct from argument-template quoting: for example, write `\\` in JSON to represent one backslash in a Windows path.
+Put `settings.json` beside `gfwdog.exe`. Optionally, put `.gfwdog.json` in the watched root or in any subdirectory. For each file, the application finds the nearest `.gfwdog.json` in its directory or an ancestor down to the watched root, then merges that file with the global file unless its `ignoreGlobals` is `true`. Local files never inherit or merge with another local file: the nearest one completely replaces the parent's local layer, including disabled extensions and `ignoreGlobals`. Edits in the root or a known directory require a restart. New subdirectories are read when first discovered. A missing required, unreadable, or invalid root configuration prevents monitoring; an invalid subdirectory configuration skips that directory and its descendants with a log message. Both files use strict UTF-8 JSON without a BOM: property names are double-quoted, comments and trailing commas are invalid, and duplicate or unknown properties are rejected. JSON escaping is distinct from argument-template quoting: for example, write `\\` in JSON to represent one backslash in a Windows path.
 
 Minimal example:
 
@@ -27,7 +27,7 @@ Each converter may also specify the boolean `utf8errors`. When absent or false, 
 
 For example: `"puml": { "exe": "java", "args": "plantuml.jar %f -tsvg", "utf8errors": true }`. A local replacement is a complete definition, so an omitted flag defaults to false rather than inheriting the global flag.
 
-The local file accepts optional boolean `ignoreGlobals` and supports full per-extension replacement and disabling. A local converter replaces the global converter for that extension as a whole; local `null` disables a globally configured extension. Extension matching in this merge is case-insensitive. An empty local `extensions` object is valid and, if no global converters remain, the final empty mapping means no files are converted.
+The local file accepts optional boolean `ignoreGlobals` and supports full per-extension replacement and disabling. A selected local converter replaces the global converter for that extension as a whole; local `null` disables a globally configured extension. Extension matching in this merge is case-insensitive. An empty local `extensions` object is valid and, if no global converters remain, the final empty mapping means no files are converted. A nearer local file completely replaces an ancestor local file; it does not merge with it. For example, if the root sets `ignoreGlobals` to `true` and a subdirectory provides a local file without `ignoreGlobals`, the subdirectory uses the global settings again.
 
 Example local file:
 
@@ -49,7 +49,7 @@ To run without a global file, set `ignoreGlobals` to `true` and provide local ex
 }
 ```
 
-When `ignoreGlobals` is absent or false, global `settings.json` remains required and is validated. An invalid local file always prevents startup. Only `.gfwdog.json` in the watched root is read; nested local files are ignored. Converter processes still run from the application directory, and explicit relative executable paths are still resolved there.
+When the selected local file's `ignoreGlobals` is absent or false, global `settings.json` remains required and is validated. Only the nearest local file applies to a file: root, sibling, and ancestor local files do not merge with it. The configuration file named `.gfwdog.json` is never treated as a conversion input. A local file in the watched root must be valid at startup and cannot be a symlink or reparse point. A local file in a subdirectory that is invalid, unreadable, or a reparse point skips that directory's entire subtree with a log entry; sibling directories still work, and descendants do not fall back to a different local file. The depth-15 discovery limit also limits local-file lookup. Converter processes still run from the application directory, and explicit relative executable paths are still resolved there.
 
 `exe` is a program name or an explicitly named executable/command/batch script—not a full shell command—and macros are not expanded in it. A bare name such as `java` is passed to the standard process-launch mechanism unchanged: the application does not search directories, probe suffixes, or test existence in advance. Lookup is therefore platform-dependent. Prefer a full path when deterministic selection matters. An explicit relative path that contains a directory component is resolved once against the application directory, never the watched directory. Missing programs are reported when a conversion tries to launch them; later conversions try again.
 
@@ -120,4 +120,4 @@ V1 supports ordinary names, Unicode, and spaces, but does not implement advanced
 
 ## Limits
 
-Configuration has no hot reload, environment-variable expansion, converter chains, or nested per-directory overrides. The optional watched-root file is the sole local override. No custom executable search or advanced argument escaping is provided. Output format and converter policy are selected by your own configured program; this application does not supply an external converter.
+Configuration has no hot reload, environment-variable expansion, or converter chains. Optional per-directory `.gfwdog.json` overrides are resolved from the nearest file in each directory or ancestor; edits to known directories require restart. No custom executable search or advanced argument escaping is provided. Output format and converter policy are selected by your own configured program; this application does not supply an external converter.

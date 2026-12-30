@@ -11,8 +11,7 @@ internal static class Program
     {
         var launchDirectory = Environment.CurrentDirectory;
         var applicationDirectory = AppContext.BaseDirectory;
-        var preparation = StartupComposition.Prepare(args, launchDirectory, applicationDirectory,
-            (application, watched) => ConverterConfiguration.Load(application, watched));
+        var preparation = StartupComposition.Prepare(args, launchDirectory, applicationDirectory);
         var validLaunch = preparation.IsValid;
         var launch = preparation.Launch;
         var configuration = preparation.Configuration;
@@ -36,7 +35,8 @@ internal static class Program
                             if (Volatile.Read(ref acceptMonitoringUi) != 0)
                                 reportFailure?.Invoke(message);
                         });
-                    }, dispatchOnUi: action => application.AsyncInvoke(action)));
+                    }, dispatchOnUi: action => application.AsyncInvoke(action),
+                    configurationProvider: preparation.ConfigurationProvider));
         }
         catch (Exception exception)
         {

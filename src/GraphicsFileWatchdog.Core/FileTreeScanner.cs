@@ -32,16 +32,25 @@ public sealed class FileTreeScanner
 {
     private const int MaximumDirectoryDepth = 15;
     private readonly string _root;
-    private readonly ConverterConfiguration _configuration;
+    private readonly IConverterConfigurationProvider _configuration;
     private readonly FileObservationRegistry _registry;
     private readonly IFileTree _fileTree;
+    private readonly Action<string>? _diagnostic;
 
     public FileTreeScanner(string root, ConverterConfiguration configuration, FileObservationRegistry registry, IFileTree? fileTree = null)
+        : this(root, new FixedConverterConfigurationProvider(configuration ?? throw new ArgumentNullException(nameof(configuration))),
+            registry, fileTree, null)
+    {
+    }
+
+    public FileTreeScanner(string root, IConverterConfigurationProvider configuration, FileObservationRegistry registry,
+        IFileTree? fileTree = null, Action<string>? diagnostic = null)
     {
         _root = Path.GetFullPath(root ?? throw new ArgumentNullException(nameof(root)));
         _configuration = configuration ?? throw new ArgumentNullException(nameof(configuration));
         _registry = registry ?? throw new ArgumentNullException(nameof(registry));
         _fileTree = fileTree ?? new PhysicalFileTree();
+        _diagnostic = diagnostic;
     }
 
     public Task<FileTreeScanResult> ScanAsync(string? subtree = null, CancellationToken cancellationToken = default) =>
@@ -83,6 +92,27 @@ public sealed class FileTreeScanner
         {
             cancellationToken.ThrowIfCancellationRequested();
             var (directory, depth) = pending.Pop();
+            if (_configuration is ConverterConfigurationResolver resolver)
+            {
+                var directoryResolution = resolver.ResolveForDirectory(directory);
+                if (!directoryResolution.Success)
+                {
+                    if (directoryResolution.Diagnostic is not null) _diagnostic?.Invoke(directoryResolution.Diagnostic);
+                    results.Add(new ScanAreaResult(directory, ScanAreaStatus.Inaccessible,
+                        directoryResolution.Diagnostic ?? "configuration is invalid or unavailable"));
+                    continue;
+                }
+            }
+            else if (!_configuration.TryResolveForDirectory(directory, out var directoryConfiguration) ||
+                     directoryConfiguration is null)
+            {
+                var unavailable = _configuration.IsUnavailable(directory);
+                results.Add(new ScanAreaResult(directory,
+                    unavailable ? ScanAreaStatus.Inaccessible : ScanAreaStatus.Completed,
+                    unavailable ? "configuration is invalid or unavailable" : null));
+                if (unavailable) continue;
+            }
+
             string[] entries;
             try
             {
@@ -109,6 +139,8 @@ public sealed class FileTreeScanner
                     continue;
                 }
 
+                if (LocalConfigurationPath.IsConfigurationFile(entry))
+                    continue;
                 if ((attributes & FileAttributes.Directory) != 0)
                 {
                     if (depth < MaximumDirectoryDepth && (attributes & FileAttributes.ReparsePoint) == 0)
@@ -116,14 +148,29 @@ public sealed class FileTreeScanner
                     continue;
                 }
 
-                if ((attributes & (FileAttributes.Device | FileAttributes.ReparsePoint)) != 0 ||
-                    !_configuration.TryGetConverterForFile(entry, out _))
+                if ((attributes & (FileAttributes.Device | FileAttributes.ReparsePoint)) != 0)
+                    continue;
+                var fullPath = Path.GetFullPath(entry);
+                ConfigurationResolution fileResolution;
+                if (_configuration is ConverterConfigurationResolver fileResolver)
+                {
+                    fileResolution = fileResolver.ResolveForFile(fullPath);
+                    if (!fileResolution.Success && fileResolution.Diagnostic is not null)
+                        _diagnostic?.Invoke(fileResolution.Diagnostic);
+                }
+                else
+                {
+                    fileResolution = _configuration.TryResolveForFile(fullPath, out var fileConfiguration) &&
+                                     fileConfiguration is not null
+                        ? new ConfigurationResolution(true, fileConfiguration, null)
+                        : new ConfigurationResolution(false, null, null, false);
+                }
+                if (!fileResolution.Success || fileResolution.Configuration?.TryGetConverterForFile(fullPath, out _) != true)
                     continue;
 
                 try
                 {
                     var modified = _fileTree.GetLastWriteTimeUtc(entry);
-                    var fullPath = Path.GetFullPath(entry);
                     seen?.Add(fullPath);
                     _registry.Register(fullPath, new DateTimeOffset(DateTime.SpecifyKind(modified, DateTimeKind.Utc)));
                 }
