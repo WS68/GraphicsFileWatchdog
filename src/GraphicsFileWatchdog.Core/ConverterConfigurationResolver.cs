@@ -284,7 +284,7 @@ public sealed class ConverterConfigurationResolver : IConverterConfigurationProv
     {
         var fullPath = Path.GetFullPath(localPath);
         if (_loggedLocalFiles.Add(fullPath))
-            _pendingUsage.Add($"using {fullPath}");
+            _pendingUsage.Add($"Using {fullPath}");
     }
 
     private void FlushUsage()

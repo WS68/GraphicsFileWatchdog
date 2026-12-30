@@ -233,8 +233,8 @@ public sealed class ConverterConfigurationResolverTests : IDisposable
         Assert.True(resolver.TryResolveForFile(Path.Combine(_watched, "root.x"), out _));
 
         Assert.Equal(2, messages.Count);
-        Assert.Contains(messages, message => message == $"using {Path.GetFullPath(Path.Combine(_watched, ".gfwdog.json"))}");
-        Assert.Contains(messages, message => message == $"using {Path.GetFullPath(Path.Combine(docs, ".gfwdog.json"))}");
+        Assert.Contains(messages, message => message == $"Using {Path.GetFullPath(Path.Combine(_watched, ".gfwdog.json"))}");
+        Assert.Contains(messages, message => message == $"Using {Path.GetFullPath(Path.Combine(docs, ".gfwdog.json"))}");
     }
 
     [Fact]
