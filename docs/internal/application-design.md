@@ -18,7 +18,7 @@ These requirements describe the target design and are not evidence that a featur
 
 - The main window title shows the watched root path, retaining its trailing characters when truncated.
 - The window is resizable with a 980x450 client area (700x450 widened by 40%) and is centered on the primary screen's working area when shown.
-- Application version 1.0.6 is declared as `<Version>` in the application project.
+- Application version 1.0.7 is declared as `<Version>` in the application project.
 - Use a two-row `TableLayout` with 10px outer padding and 8px spacing.
 - The upper row contains an expanding read-only multiline log area. The fixed-height bottom row contains the Clear button aligned to the left, the error indicator, the application version label, and the Close button aligned to the right.
 - The version label displays only the three-component application version (major.minor.build) from the assembly metadata, without a prefix, and is centered horizontally on the full client area. The error indicator must not displace the version label.

@@ -25,7 +25,7 @@ public sealed class InitialMessageTests
         var log = new RecordingLog();
         var notified = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var dispatches = 0;
-        var actions = ApplicationRuntime.Start(new LaunchContext(root, app, watched) { InitialMessage = true },
+        var actions = ApplicationRuntime.Start(new LaunchContext(root, app, watched),
             ConverterConfiguration.LoadFile(settings), log, log.Write,
             dispatchOnUi: action => { Interlocked.Increment(ref dispatches); action(); notified.TrySetResult(); });
         try
@@ -48,7 +48,7 @@ public sealed class InitialMessageTests
     }
 
     [Fact]
-    public async Task Disabled_flag_does_not_dispatch_and_shutdown_blocks_delayed_dispatch()
+    public async Task Shutdown_blocks_delayed_dispatch()
     {
         var root = Path.Combine(Path.GetTempPath(), "gfwdog-initial-" + Guid.NewGuid().ToString("N"));
         var watched = Directory.CreateDirectory(Path.Combine(root, "watched")).FullName;
@@ -57,19 +57,9 @@ public sealed class InitialMessageTests
         await File.WriteAllTextAsync(settings, "{\"extensions\":{\"x\":{\"exe\":\"missing.exe\",\"args\":\"%f\"}}}");
         var config = ConverterConfiguration.LoadFile(settings);
         var log = new RecordingLog();
-        var dispatches = 0;
-        var actions = ApplicationRuntime.Start(new LaunchContext(root, app, watched), config, log, log.Write,
-            dispatchOnUi: action => { Interlocked.Increment(ref dispatches); action(); });
-        try
-        {
-            await Task.Delay(500);
-            Assert.Equal(0, dispatches);
-        }
-        finally { await StopAsync(actions); }
-
         Action? delayed = null;
         var scheduled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        actions = ApplicationRuntime.Start(new LaunchContext(root, app, watched) { InitialMessage = true }, config, log, log.Write,
+        var actions = ApplicationRuntime.Start(new LaunchContext(root, app, watched), config, log, log.Write,
             dispatchOnUi: action => { delayed = action; scheduled.TrySetResult(); });
         try
         {

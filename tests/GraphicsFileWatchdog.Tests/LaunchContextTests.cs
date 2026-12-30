@@ -14,16 +14,20 @@ public sealed class LaunchContextTests : IDisposable
     [InlineData("--initial-message", false)]
     [InlineData("-i", true)]
     [InlineData("--initial-message", true)]
-    public void Initial_message_option_accepts_both_positions(string flag, bool afterPath)
+    public void Removed_initial_message_option_is_rejected_in_both_positions(string flag, bool afterPath)
     {
         var args = afterPath ? new[] { ".", flag } : new[] { flag, "." };
-        Assert.True(LaunchContext.TryCreate(args, _root, _root, out var context, out _));
-        Assert.True(context!.InitialMessage);
-        Assert.Equal(Path.GetFullPath(_root), context.WatchedRoot);
-        Assert.True(LaunchContext.TryCreate([flag], _root, _root, out context, out _));
-        Assert.True(context!.InitialMessage);
-        Assert.False(LaunchContext.TryCreate([flag, ".", "."], _root, _root, out _, out var error));
-        Assert.Equal(StartupDiagnosticCode.TooManyArguments, error!.Code);
+
+        Assert.False(LaunchContext.TryCreate(args, _root, _root, out var context, out var error));
+        Assert.Null(context);
+        Assert.Equal(StartupDiagnosticCode.UnsupportedOption, error!.Code);
+        Assert.Equal(flag, error.Path);
+        Assert.Contains(flag, error.Message, StringComparison.Ordinal);
+        Assert.Contains("removed", error.Message, StringComparison.OrdinalIgnoreCase);
+
+        Assert.False(LaunchContext.TryCreate([flag], _root, _root, out context, out error));
+        Assert.Null(context);
+        Assert.Equal(StartupDiagnosticCode.UnsupportedOption, error!.Code);
     }
 
     [Fact]
