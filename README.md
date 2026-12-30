@@ -4,7 +4,7 @@ GraphicsFileWatchdog watches a selected directory tree and runs user-configured 
 
 ## User documentation
 
-- [Configuration and argument templates](docs/configuration-and-arguments.md) — global `settings.json`, optional watched-root `.gfwdog.json`, merge/disable rules, supported macros, EXE/CMD/BAT examples, and v1 argument limits.
+- [Configuration and argument templates](docs/configuration-and-arguments.md) — global `settings.json`, nearest-per-directory `.gfwdog.json`, merge/disable rules, supported macros, EXE/CMD/BAT examples, and v1 argument limits.
 - [Operation and guarantee boundaries](docs/operation-and-guarantees.md) — start-up, discovery, recovery, conversion order, diagnostics, failure boundaries, shutdown, and current limitations.
 
 ## Internal documentation
@@ -37,7 +37,7 @@ The recorded P052 run on 2026-12-15 (Windows 11 Pro x64, .NET 10 SDK, Release/wi
 
 ## Run
 
-Build the application first. Launch the built `gfwdog.exe` from `src\GraphicsFileWatchdog.App\bin\Release\net10.0-windows\win-x64\` (or its equivalent output directory). Put `settings.json` beside it. Run with no argument to watch the process working directory, or pass one watched-directory argument; paths containing spaces must be quoted. Do not pass `-i` or `--initial-message`: those options were removed and now cause a startup error. After initial discovery and queue processing, a single best-effort `All files processed.` log message is always enabled. Use **Очистить** at the bottom left to clear the log immediately; monitoring continues and new messages appear normally. The error indicator is not reset. Use the window's **Закрыть** button or its close control to request shutdown. See [Start the application](docs/operation-and-guarantees.md#start-the-application) for operational details and limitations. The GUI has been launched and closed interactively; the README states the run procedure without guaranteeing a packaging/deployment format and refers to the linked operational guide for the implemented recovery, shutdown, and failure boundaries.
+Build the application first. Launch the built `gfwdog.exe` from `src\GraphicsFileWatchdog.App\bin\Release\net10.0-windows\win-x64\` (or its equivalent output directory). Put `settings.json` beside it; optionally put `.gfwdog.json` in the watched root and subdirectories, where each nearest local file replaces the parent's local layer and merges with global settings unless `ignoreGlobals` is true. Run with no argument to watch the process working directory, or pass one watched-directory argument; paths containing spaces must be quoted. Do not pass `-i` or `--initial-message`: those options were removed and now cause a startup error. After initial discovery and queue processing, a single best-effort `All files processed.` log message is always enabled. Use **Очистить** at the bottom left to clear the log immediately; monitoring continues and new messages appear normally. The error indicator is not reset. Use the window's **Закрыть** button or its close control to request shutdown. See [Start the application](docs/operation-and-guarantees.md#start-the-application) for operational details and limitations. The GUI has been launched and closed interactively; the README states the run procedure without guaranteeing a packaging/deployment format and refers to the linked operational guide for the implemented recovery, shutdown, and failure boundaries.
 
 ## Documentation checks
 

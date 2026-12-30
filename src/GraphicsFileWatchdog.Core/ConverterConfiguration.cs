@@ -47,15 +47,19 @@ public sealed class ConverterConfiguration
     public static ConverterConfiguration Load(string applicationDirectory) =>
         LoadFile(Path.Combine(applicationDirectory, "settings.json"));
 
-    public static ConverterConfiguration Load(string applicationDirectory, string watchedRoot)
+    public static ConverterConfiguration Load(string applicationDirectory, string watchedRoot) =>
+        new ConverterConfigurationResolver(applicationDirectory, watchedRoot).ResolveRoot();
+
+    public static ConverterConfiguration LoadFile(string configurationPath)
     {
-        var localPath = Path.Combine(watchedRoot, ".gfwdog.json");
-        if (!File.Exists(localPath) && !Directory.Exists(localPath)) return Load(applicationDirectory);
+        var layer = LoadLayer(configurationPath, allowEmpty: false, allowIgnoreGlobals: false);
+        return new ConverterConfiguration(layer.Converters);
+    }
 
-        var local = LoadLayer(localPath, allowEmpty: true, allowIgnoreGlobals: true);
-        if (local.IgnoreGlobals) return new ConverterConfiguration(local.Converters);
+    internal static ConverterConfiguration Create(ConfigurationLayer layer) => new(layer.Converters);
 
-        var global = LoadLayer(Path.Combine(applicationDirectory, "settings.json"), allowEmpty: false, allowIgnoreGlobals: false);
+    internal static ConverterConfiguration Merge(ConfigurationLayer global, ConfigurationLayer local)
+    {
         var merged = new Dictionary<string, ConverterDefinition>(global.Converters, StringComparer.OrdinalIgnoreCase);
         foreach (var extension in local.Converters)
             merged[extension.Key] = extension.Value;
@@ -64,18 +68,14 @@ public sealed class ConverterConfiguration
         return new ConverterConfiguration(merged);
     }
 
-    public static ConverterConfiguration LoadFile(string configurationPath)
-    {
-        var layer = LoadLayer(configurationPath, allowEmpty: false, allowIgnoreGlobals: false);
-        return new ConverterConfiguration(layer.Converters);
-    }
-
-    private static ConfigurationLayer LoadLayer(string configurationPath, bool allowEmpty, bool allowIgnoreGlobals)
+    internal static ConfigurationLayer LoadLayer(string configurationPath, bool allowEmpty, bool allowIgnoreGlobals,
+        IConfigurationFileSystem? fileSystem = null)
     {
         var fullPath = Path.GetFullPath(configurationPath);
+        fileSystem ??= PhysicalConfigurationFileSystem.Instance;
         try
         {
-            var bytes = File.ReadAllBytes(fullPath);
+            var bytes = fileSystem.ReadAllBytes(fullPath);
             var json = new UTF8Encoding(false, true).GetString(bytes);
             using var document = JsonDocument.Parse(json, new JsonDocumentOptions
             {
@@ -139,7 +139,7 @@ public sealed class ConverterConfiguration
         return new ConfigurationLayer(converters, disabled, ignoreGlobals);
     }
 
-    private sealed record ConfigurationLayer(Dictionary<string, ConverterDefinition> Converters,
+    internal sealed record ConfigurationLayer(Dictionary<string, ConverterDefinition> Converters,
         HashSet<string> DisabledExtensions, bool IgnoreGlobals);
 
     private static ConverterDefinition ParseConverter(JsonElement element, string extension)
