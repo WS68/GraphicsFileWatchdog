@@ -25,7 +25,10 @@ internal sealed class ApplicationRuntime
         var provider = configurationProvider ??
             new FixedConverterConfigurationProvider(configuration ?? throw new ArgumentNullException(nameof(configuration)));
         if (provider is ConverterConfigurationResolver resolver)
+        {
             resolver.SetDiagnostic(log.Write);
+            resolver.SetUsageLog(log.Write);
+        }
         _registry = commandQueue is null
             ? new FileObservationRegistry(clock, monotonic)
             : new FileObservationRegistry(clock, monotonic, null, commandQueue);

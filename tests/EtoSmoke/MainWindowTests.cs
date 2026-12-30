@@ -815,7 +815,7 @@ public sealed class MainWindowTests
                         Assert.Same(window.CloseButton, closeArea.Rows[0].Cells[1].Control);
                         Assert.Equal("Очистить", window.ClearButton.Text);
                         Assert.Equal("Закрыть", window.CloseButton.Text);
-                        Assert.Equal("1.0.7", window.VersionLabel.Text);
+                        Assert.Equal("1.0.8", window.VersionLabel.Text);
                         Assert.Equal(MainWindow.ApplicationVersion, window.VersionLabel.Text);
                         Assert.Equal(new Size(MainWindow.DefaultClientWidth, MainWindow.DefaultClientHeight),
                             window.ClientSize);

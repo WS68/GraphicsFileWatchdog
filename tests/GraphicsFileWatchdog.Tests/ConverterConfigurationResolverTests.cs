@@ -217,6 +217,27 @@ public sealed class ConverterConfigurationResolverTests : IDisposable
     }
 
     [Fact]
+    public void Selected_local_files_are_logged_once_including_root_before_runtime_log_is_attached()
+    {
+        var docs = Directory.CreateDirectory(Path.Combine(_watched, "docs")).FullName;
+        var nested = Directory.CreateDirectory(Path.Combine(docs, "nested")).FullName;
+        WriteLocal(_watched, "{\"ignoreGlobals\":true,\"extensions\":{\"x\":{\"exe\":\"root\",\"args\":\"%f\"}}}");
+        WriteLocal(docs, "{\"ignoreGlobals\":true,\"extensions\":{\"x\":{\"exe\":\"docs\",\"args\":\"%f\"}}}");
+        var resolver = new ConverterConfigurationResolver(_app, _watched);
+        resolver.ResolveRoot();
+        var messages = new List<string>();
+        resolver.SetUsageLog(messages.Add);
+
+        Assert.True(resolver.TryResolveForFile(Path.Combine(docs, "a.x"), out _));
+        Assert.True(resolver.TryResolveForFile(Path.Combine(nested, "b.x"), out _));
+        Assert.True(resolver.TryResolveForFile(Path.Combine(_watched, "root.x"), out _));
+
+        Assert.Equal(2, messages.Count);
+        Assert.Contains(messages, message => message == $"using {Path.GetFullPath(Path.Combine(_watched, ".gfwdog.json"))}");
+        Assert.Contains(messages, message => message == $"using {Path.GetFullPath(Path.Combine(docs, ".gfwdog.json"))}");
+    }
+
+    [Fact]
     public void Global_file_is_loaded_once_per_resolver_activation()
     {
         Directory.CreateDirectory(Path.Combine(_watched, "sub"));

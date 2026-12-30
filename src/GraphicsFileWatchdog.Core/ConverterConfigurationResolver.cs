@@ -59,7 +59,7 @@ public static class LocalConfigurationPath
 }
 
 internal sealed record ConfigurationResolution(bool Success, ConverterConfiguration? Configuration,
-    string? Diagnostic, bool Cache = true);
+    string? Diagnostic);
 
 /// <summary>One thread-safe configuration resolver shared by discovery, notifications, and conversion.</summary>
 public sealed class ConverterConfigurationResolver : IConverterConfigurationProvider
@@ -68,10 +68,13 @@ public sealed class ConverterConfigurationResolver : IConverterConfigurationProv
     private readonly string _applicationDirectory;
     private readonly string _root;
     private Action<string>? _diagnostic;
+    private Action<string>? _usageLog;
     private readonly IConfigurationFileSystem _fileSystem;
     private readonly object _gate = new();
     private readonly Dictionary<string, ResolvedDirectory> _resolutions = new(PathComparer);
     private readonly Dictionary<string, LocalSnapshot> _locals = new(PathComparer);
+    private readonly List<string> _pendingUsage = new();
+    private readonly HashSet<string> _loggedLocalFiles = new(PathComparer);
     private Tuple<ConverterConfiguration.ConfigurationLayer?, ConfigurationLoadException?>? _global;
 
     public ConverterConfigurationResolver(string applicationDirectory, string watchedRoot, Action<string>? diagnostic = null)
@@ -90,6 +93,24 @@ public sealed class ConverterConfigurationResolver : IConverterConfigurationProv
 
     public void SetDiagnostic(Action<string>? diagnostic) => _diagnostic = diagnostic;
 
+    public void SetUsageLog(Action<string>? usageLog)
+    {
+        List<string>? pending = null;
+        lock (_gate)
+        {
+            _usageLog = usageLog;
+            if (usageLog is not null && _pendingUsage.Count != 0)
+            {
+                pending = new List<string>(_pendingUsage);
+                _pendingUsage.Clear();
+            }
+        }
+        if (pending is not null)
+        {
+            foreach (var message in pending) usageLog!(message);
+        }
+    }
+
     public ConverterConfiguration ResolveRoot()
     {
         ResolvedDirectory resolution;
@@ -97,6 +118,7 @@ public sealed class ConverterConfigurationResolver : IConverterConfigurationProv
         {
             resolution = ResolveDirectoryLocked(_root);
         }
+        FlushUsage();
         if (resolution.Error is not null)
             throw resolution.Error;
         return resolution.Configuration!;
@@ -106,24 +128,36 @@ public sealed class ConverterConfigurationResolver : IConverterConfigurationProv
     {
         if (!TryNormalizeDirectory(directoryPath, out var directory) ||
             !IsSameOrDescendant(directory, _root) || GetDirectoryDepth(directory) > MaximumDirectoryDepth)
-            return new ConfigurationResolution(false, null, null, false);
+            return new ConfigurationResolution(false, null, null);
 
+        ConfigurationResolution cachedResolution;
         lock (_gate)
         {
             if (_resolutions.TryGetValue(directory, out var known))
-                return Report(known);
+                cachedResolution = Report(known);
+            else
+                cachedResolution = default!;
+        }
+        if (cachedResolution is not null)
+        {
+            FlushUsage();
+            return cachedResolution;
         }
 
         // A path that does not yet exist is not a discovered directory; do not freeze a snapshot for it.
         if (!IsOrdinaryDirectoryPath(directory))
-            return new ConfigurationResolution(false, null, null, false);
+            return new ConfigurationResolution(false, null, null);
 
+        ConfigurationResolution resolution;
         lock (_gate)
         {
             if (_resolutions.TryGetValue(directory, out var known))
-                return Report(known);
-            return Report(ResolveDirectoryLocked(directory));
+                resolution = Report(known);
+            else
+                resolution = Report(ResolveDirectoryLocked(directory));
         }
+        FlushUsage();
+        return resolution;
     }
 
     private ConfigurationResolution Report(ResolvedDirectory resolution)
@@ -143,13 +177,14 @@ public sealed class ConverterConfigurationResolver : IConverterConfigurationProv
     {
         var resolution = ResolveForDirectory(directoryPath);
         if (resolution.Diagnostic is not null) _diagnostic?.Invoke(resolution.Diagnostic);
+        FlushUsage();
         configuration = resolution.Success ? resolution.Configuration : null;
         return configuration is not null;
     }
 
     internal ConfigurationResolution ResolveForFile(string filePath)
     {
-        if (string.IsNullOrWhiteSpace(filePath)) return new ConfigurationResolution(false, null, null, false);
+        if (string.IsNullOrWhiteSpace(filePath)) return new ConfigurationResolution(false, null, null);
         string fullPath;
         string? directory;
         try
@@ -159,11 +194,11 @@ public sealed class ConverterConfigurationResolver : IConverterConfigurationProv
         }
         catch (Exception exception) when (exception is ArgumentException or NotSupportedException or System.Security.SecurityException)
         {
-            return new ConfigurationResolution(false, null, null, false);
+            return new ConfigurationResolution(false, null, null);
         }
         if (directory is null || LocalConfigurationPath.IsConfigurationFile(fullPath) ||
             !IsSameOrDescendant(fullPath, _root) || GetFileDepth(fullPath) > MaximumDirectoryDepth + 1)
-            return new ConfigurationResolution(false, null, null, false);
+            return new ConfigurationResolution(false, null, null);
         return ResolveForDirectory(directory);
     }
 
@@ -171,6 +206,7 @@ public sealed class ConverterConfigurationResolver : IConverterConfigurationProv
     {
         var resolution = ResolveForFile(filePath);
         if (resolution.Diagnostic is not null) _diagnostic?.Invoke(resolution.Diagnostic);
+        FlushUsage();
         configuration = resolution.Success ? resolution.Configuration : null;
         return configuration is not null;
     }
@@ -179,6 +215,7 @@ public sealed class ConverterConfigurationResolver : IConverterConfigurationProv
     {
         var resolution = ResolveForDirectory(directoryPath);
         if (resolution.Diagnostic is not null) _diagnostic?.Invoke(resolution.Diagnostic);
+        FlushUsage();
         return !resolution.Success;
     }
 
@@ -211,6 +248,7 @@ public sealed class ConverterConfigurationResolver : IConverterConfigurationProv
         }
         else if (local.Layer is not null)
         {
+            RecordLocalFileUsageLocked(Path.Combine(directory, LocalConfigurationPath.FileName));
             if (local.Layer.IgnoreGlobals)
             {
                 resolution = ResolvedDirectory.Success(ConverterConfiguration.Create(local.Layer));
@@ -241,6 +279,27 @@ public sealed class ConverterConfigurationResolver : IConverterConfigurationProv
 
     private string GlobalRequiredDiagnostic(string directory, ConfigurationLoadException error) =>
         $"Skipping configuration branch '{directory}': local configuration requires global settings: {error.Message}";
+
+    private void RecordLocalFileUsageLocked(string localPath)
+    {
+        var fullPath = Path.GetFullPath(localPath);
+        if (_loggedLocalFiles.Add(fullPath))
+            _pendingUsage.Add($"using {fullPath}");
+    }
+
+    private void FlushUsage()
+    {
+        Action<string>? usageLog;
+        List<string>? pending = null;
+        lock (_gate)
+        {
+            usageLog = _usageLog;
+            if (usageLog is null || _pendingUsage.Count == 0) return;
+            pending = new List<string>(_pendingUsage);
+            _pendingUsage.Clear();
+        }
+        foreach (var message in pending) usageLog(message);
+    }
 
     private LocalSnapshot GetLocalSnapshotLocked(string directory)
     {

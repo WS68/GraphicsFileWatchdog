@@ -163,7 +163,7 @@ public sealed class FileTreeScanner
                     fileResolution = _configuration.TryResolveForFile(fullPath, out var fileConfiguration) &&
                                      fileConfiguration is not null
                         ? new ConfigurationResolution(true, fileConfiguration, null)
-                        : new ConfigurationResolution(false, null, null, false);
+                        : new ConfigurationResolution(false, null, null);
                 }
                 if (!fileResolution.Success || fileResolution.Configuration?.TryGetConverterForFile(fullPath, out _) != true)
                     continue;
